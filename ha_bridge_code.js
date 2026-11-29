@@ -1,11 +1,13 @@
-// HA BRIDGE publisher for HeishaMoNR (v1.3.2) - separate tab, does not touch Ed's logic.
+// HA BRIDGE publisher for HeishaMoNR (v1.3.3) - separate tab, does not touch Ed's logic.
 // Reads the flow's own settings objects (global, file storage) and publishes
-// every value to MQTT, plus HA MQTT discovery configs once per key per restart.
+// every value to MQTT, plus HA MQTT discovery configs once per key per bridge version
+// (version-keyed seen map: a self-update keeps node context, so each release republishes once).
 // Output 1: MQTT messages. Output 2: dashboard status (values count + timestamps).
 // Requires MQTT discovery enabled in HA (it is, if HeishaMon entities auto-appeared).
 
 const STATE_BASE = 'heishamon/nr';      // state topics: heishamon/nr/<key>
 const DISC_BASE  = 'homeassistant/sensor/heishamon_nr'; // discovery topics
+const VERSION = '1.3.3';
 
 // Objects the flow persists (name = MQTT/HA prefix)
 const OBJECTS = {
@@ -87,8 +89,13 @@ for (const [prefix, varName] of Object.entries(OBJECTS)) {
     } catch (e) { /* object not initialised yet */ }
 }
 
+// bridge version visible in HA as sensor nr.HAB_version (no state_class: not a measurement)
+flat['nr.HAB_version'] = VERSION;
+
 // ---------- publish ----------
-const seen = context.get('seen') || {};
+// discovery config once per key per bridge VERSION - node context survives deploys
+// (keyed by node id), so a plain 'seen' would block republish after a self-update.
+const seen = context.get('seen_v' + VERSION) || {};
 const msgs = [];
 
 for (const key of Object.keys(flat)) {
@@ -99,7 +106,7 @@ for (const key of Object.keys(flat)) {
     const topic = STATE_BASE + '/' + key;
     const payload = typeof v === 'object' ? JSON.stringify(v) : String(v);
 
-    // discovery config once per key per Node-RED restart
+    // discovery config once per key per bridge version
     if (!seen[key]) {
         seen[key] = true;
         const uid = key.toLowerCase().replace(/[^a-z0-9]+/g, '_');
@@ -127,9 +134,9 @@ for (const key of Object.keys(flat)) {
     msgs.push({ topic: topic, payload: payload, retain: true, qos: 0 });
 }
 
-context.set('seen', seen);
+context.set('seen_v' + VERSION, seen);
 
-// ---------- dashboard status (v1.3.2, output 2) ----------
+// ---------- dashboard status (v1.3.3, output 2) ----------
 const nState = msgs.filter(m => String(m.topic).indexOf('/config') === -1).length;
 const now = new Date();
 const pad = (x) => String(x).padStart(2, '0');

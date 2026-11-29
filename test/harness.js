@@ -56,10 +56,10 @@ section('S1 v1.3.2: structure, version sync and update-tab-aligned wording');
   ok(flowText.endsWith('\n') && !flowText.endsWith('\n\n'), 'exactly one trailing newline');
   const tabNode = flow.find(n => n.type === 'tab');
   const infoM = String(tabNode.info).match(/v(\d+\.\d+\.\d+)/);
-  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.3.2', 'tab info version === version.json === 1.3.2', { info: infoM && infoM[1], vj: vjson.version });
-  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.3.2'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.3.2'"), 'both VERSION consts are 1.3.2');
+  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.3.3', 'tab info version === version.json === 1.3.3', { info: infoM && infoM[1], vj: vjson.version });
+  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.3.3'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.3.3'") && String(byid['habridge.func'].func).includes("const VERSION = '1.3.3'"), 'all three VERSION consts are 1.3.3');
   const r = makeRunner();
-  ok(r.run('habridge.verfn', { payload: 'boot' }).payload === 'Running bridge version 1.3.2.', 'boot sentence template mirrors the update tab ("Running <thing> version <X>.")');
+  ok(r.run('habridge.verfn', { payload: 'boot' }).payload === 'Running bridge version ' + vjson.version + '.', 'boot sentence template mirrors the update tab ("Running <thing> version <X>.")');
   const groups = flow.filter(n => n.type === 'ui_group');
   const gnames = groups.map(g => g.name + ':' + g.order).sort().join('|');
   ok(groups.length === 2 && gnames === 'Status:1|Update:2', 'two half-width columns: Status and Update (order 1/2)', gnames);
@@ -93,8 +93,10 @@ section('S2 publisher: flatten, discovery once, fast filter, unset scalars, stat
   const msgs = out1[0];
   ok(Array.isArray(msgs) && msgs.length > 0, 'publisher returns MQTT messages');
   const configs = msgs.filter(m => String(m.topic).indexOf('/config') !== -1);
-  ok(configs.length === 34, 'configs sent on first run: registered sensors + flattened store leaves (34)', configs.length);
+  ok(configs.length === 35, 'configs sent on first run: registered sensors + flattened store leaves + nr.HAB_version (35)', configs.length);
   const cfgOf = uid => { const c = configs.find(m => m.topic === 'homeassistant/sensor/heishamon_nr/' + uid + '/config'); return c ? JSON.parse(c.payload) : null; };
+  ok(!!cfgOf('nr_hab_version') && cfgOf('nr_hab_version').state_topic === 'heishamon/nr/nr.HAB_version' && !('state_class' in cfgOf('nr_hab_version')), 'bridge version published to HA as sensor nr.HAB_version (no state_class - not a measurement)');
+  ok(msgs.some(m => m.topic === 'heishamon/nr/nr.HAB_version' && m.payload === vjson.version), 'bridge version state published with the version value');
   ok(cfgOf('rtc_automation_on_limit') && cfgOf('rtc_automation_on_limit').state_class === 'measurement' && !cfgOf('rtc_automation_on_limit').device_class, 'numeric key: state_class=measurement, no device_class when unit unknown');
   ok(cfgOf('nr_top97_heater_start_delta') && cfgOf('nr_top97_heater_start_delta').state_class === 'measurement' && cfgOf('nr_top97_heater_start_delta').device_class === 'temperature' && cfgOf('nr_top97_heater_start_delta').unit_of_measurement === '\u00b0C', 'temperature key (Delta): device_class=temperature + unit C + state_class');
   ok(cfgOf('nr_quiet_mode_level') && !('state_class' in cfgOf('nr_quiet_mode_level')) && !('device_class' in cfgOf('nr_quiet_mode_level')), 'non-numeric value (unset): no state_class/device_class, discovery not broken');
@@ -106,7 +108,8 @@ section('S2 publisher: flatten, discovery once, fast filter, unset scalars, stat
   const out2 = r.run('habridge.func', { topic: 'fast' });
   ok(!out2[0].some(m => m.topic === 'heishamon/nr/ccc.abc'), 'fast tick skips non-state-like keys (ccc.abc)');
   ok(out2[0].some(m => m.topic === 'heishamon/nr/rtc.automation_on_limit'), 'fast tick publishes state-like keys (rtc.automation_on_limit)');
-  ok(out2[0].filter(m => String(m.topic).indexOf('/config') !== -1).length === 0, 'discovery configs only once per Node-RED restart');
+  ok(out2[0].filter(m => String(m.topic).indexOf('/config') !== -1).length === 0, 'discovery configs only once per bridge version (seen map is version-keyed)');
+  ok(String(byid['habridge.func'].func).includes("context.get('seen_v' + VERSION)") && String(byid['habridge.func'].func).includes("context.set('seen_v' + VERSION, seen)"), 'seen map is version-keyed (seen_v<VERSION>) so a self-update republishes discovery once');
   ok(out2[1] && out2[1].payload && out2[1].payload.fast && out2[1].payload.fast.n > 0, 'stats output carries the fast tick count');
 }
 
@@ -139,8 +142,8 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
   ok(v[0] === null && v[1] && v[1].payload === 'Bridge update available: 1.4.0. Press [Update from GitHub].' && v[1].topic === 'HA Bridge', 'update available: one sentence on toast AND field, toast titled HA Bridge', v[1] && v[1].payload);
   ok(v[2] && v[2].payload === v[1].payload && v[2].topic === undefined, 'check result identical on the Update status field (no diverging formats)');
   // up to date
-  const v2 = r.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.3.2', flowUrl: RAWFLOW } });
-  ok(v2[0] === null && v2[1] && v2[1].payload === 'Up to date (1.3.2).' && v2[2].payload === v2[1].payload, 'up to date: short confirmation, same on both surfaces', v2[1] && v2[1].payload);
+  const v2 = r.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: vjson.version, flowUrl: RAWFLOW } });
+  ok(v2[0] === null && v2[1] && v2[1].payload === 'Up to date (' + vjson.version + ').' && v2[2].payload === v2[1].payload, 'up to date: short confirmation, same on both surfaces', v2[1] && v2[1].payload);
   // error sentence
   const v3 = r.run('habridge.brain', { habPhase: 'ver', statusCode: 404, payload: 'Not Found' });
   ok(v3[0] === null && v3[1] && v3[1].payload === 'Update failed: version.json HTTP 404.' && v3[1].topic === 'HA Bridge error' && v3[2].payload === v3[1].payload, 'fail(): same full sentence on toast and field, error topic', v3[1] && v3[1].payload);

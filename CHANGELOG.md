@@ -1,4 +1,12 @@
-## v1.3.2 (current, 21 nodes)
+## v1.3.3 (current, 21 nodes)
+
+Fix for "v1.3.2 pushed but HA entities still have no state_class": the discovery `seen` bookkeeping lived in node context, which is keyed by node id and **survives deploys** - so after the v1.3.2 self-update every key still counted as "seen" and no discovery config was republished (verified live: recorder reports statistics_metadata_missing on all nr_* entities).
+
+- The seen map is now **version-keyed**: `context.get('seen_v' + VERSION)` / `context.set('seen_v' + VERSION, seen)`. Every release republishes all discovery configs exactly once, automatically - no restart or manual context wipe needed. (Immediate workaround on a running v1.3.2: delete `seen` in the Node-RED Context Data sidebar, or restart Node-RED; next tick republishes everything.)
+- The bridge version is now published to HA as sensor `nr.HAB_version` (state topic `heishamon/nr/nr.HAB_version`, no state_class), so the installed bridge version is visible in HA, not only on the dashboard tab.
+- Publisher func stays byte-identical to `ha_bridge_code.js` (harness-asserted). Harness: 62/62 + new asserts for the version-keyed seen map and the HAB_version sensor.
+
+## v1.3.2 (21 nodes)
 
 Discovery configs now let HA build long-term statistics for the nr_* entities (verified live: all 248 sensors had no state_class/device_class before):
 
