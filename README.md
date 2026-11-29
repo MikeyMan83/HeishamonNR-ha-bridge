@@ -2,7 +2,7 @@
 
 Importable Node-RED tab for [HeishaMoNR](https://github.com/edterbak/HeishaMoNR) that pushes **all flow settings and automation state** to MQTT with Home Assistant auto-discovery, so every internal value becomes a normal HA sensor with history. Since v1.2.0 the tab has its own dashboard page and keeps itself current from this repo, in line with [HeishamonNR-update-tab](https://github.com/MikeyMan83/HeishamonNR-update-tab).
 
-- Flow file: [`ha-bridge-flow.json`](ha-bridge-flow.json), **v1.3.1** (see [`version.json`](version.json) and [`CHANGELOG.md`](CHANGELOG.md)); all node ids prefixed `habridge`, so an import never collides with package ids. Nodes carry editor coordinates, so the tab lays out cleanly on import — delete any previously imported "HA Bridge" tab first (including its dashboard items), so the new positions apply and ids do not clash.
+- Flow file: [`ha-bridge-flow.json`](ha-bridge-flow.json), **v1.3.2** (see [`version.json`](version.json) and [`CHANGELOG.md`](CHANGELOG.md)); all node ids prefixed `habridge`, so an import never collides with package ids. Nodes carry editor coordinates, so the tab lays out cleanly on import — delete any previously imported "HA Bridge" tab first (including its dashboard items), so the new positions apply and ids do not clash.
 
 ## Why
 
@@ -12,7 +12,7 @@ HeishaMoNR exposes machine data to MQTT (`panasonic_heat_pump/...`), but keeps i
 
 - All persisted settings objects, flattened to dotted keys: `F_RTC`, `F_SS`, `F_CCC`, `F_SOLAR`, `F_COOL`, `F_ReducePumpSpeed`, plus `NightReductionRoomSetpoint`, `NightReductionWaterTemp`, `Schedule_conditions` and the full scheduler rows `Schedule_1..10` with per-row `state`, `toggle_item`, `action`, `setpoint`, `target`, `hour`, `minutes`, `day`, `override`, `topic` and `condition` (read from global `file` storage; nothing in Ed's flow is modified, no link-in/link-out wiring needed). Chart caches are skipped; `setpoint`/`target` do not exist in 26.5.1 and are skipped when undefined.
 - Scalar runtime globals, including the heater element readback (`TOP97_Heater_Start_Delta`, `TOP98_Heater_Stop_Delta`, `TOP96_Heater_Delay_Time`, ...), DHW automation/setpoints, quiet/powerful/holiday, sterilization, and the three correction-function switches. Watched scalars that the flow leaves undefined publish as `unset` (on the live authoring system this exposed `Quiet_Mode_Level` etc. as `unset`, the readback side of the quiet-mode issue).
-- MQTT state topics: `heishamon/nr/<key>` (retained). Discovery configs once per key per Node-RED restart, device **HeishaMon NR Flow**. Poll rates: state-like keys every 60 s, full snapshot every 10 min.
+- MQTT state topics: `heishamon/nr/<key>` (retained). Discovery configs once per key per Node-RED restart, device **HeishaMon NR Flow**. Poll rates: state-like keys every 60 s, full snapshot every 10 min. Discovery configs carry `state_class: measurement` for numeric values and `device_class`/`unit_of_measurement` where the unit is known (temperature °C, frequency Hz), so HA builds long-term statistics (hourly mean/min/max) for all numeric `nr_*` entities.
 
 ## Dashboard tab
 
@@ -45,13 +45,13 @@ Check-then-apply in one button, following the update tab's trust model:
 
 ## Verify after install
 
-- The dashboard `Version` field shows `Running bridge version 1.3.1.` after the boot refresh.
+- The dashboard `Version` field shows `Running bridge version 1.3.2.` after the boot refresh.
 - `rtc.automation_on_limit` (entity `sensor.heishamon_nr_flow_nr_rtc_automation_on_limit`) should equal your RTC "revert" value. If you see 3.0/1.0, a flow update restored defaults: set them again.
 - `TOP97_Heater_Start_Delta` should read -3 on J-series units with factory element settings.
 
 ## Version
 
-Current: **1.3.1** — see [`version.json`](version.json) and [`CHANGELOG.md`](CHANGELOG.md). The tab node's info field also carries the version. Validated against HeishaMoNR flow **26.5.1 (stable)**; the bridge is expected to survive HeishaMoNR updates as long as the global storage objects keep their names.
+Current: **1.3.2** — see [`version.json`](version.json) and [`CHANGELOG.md`](CHANGELOG.md). The tab node's info field also carries the version. Validated against HeishaMoNR flow **26.5.1 (stable)**; the bridge is expected to survive HeishaMoNR updates as long as the global storage objects keep their names.
 
 ## Notes
 

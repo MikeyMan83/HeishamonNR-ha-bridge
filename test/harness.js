@@ -1,6 +1,6 @@
 // Test harness for the HA Bridge (committed like HeishamonNR-update-tab's test/harness.js).
 // Runs the REAL func code from ha-bridge-flow.json against mocked Node-RED globals.
-// Structure/style asserts pin the update-tab-aligned wording and layout (v1.3.1).
+// Structure/style asserts pin the update-tab-aligned wording and layout (v1.3.2).
 // Usage: node test/harness.js
 const fs = require('fs');
 const path = require('path');
@@ -46,7 +46,7 @@ function makeRunner() {
 }
 
 // ---------------- S1: structure, version sync, wording style (update-tab alignment) ----------------
-section('S1 v1.3.1: structure, version sync and update-tab-aligned wording');
+section('S1 v1.3.2: structure, version sync and update-tab-aligned wording');
 {
   ok(flow.length === 21, 'node count is 21', flow.length);
   ok(flow.every(n => String(n.id).indexOf('habridge.') === 0), 'every id is habridge-prefixed (merge safety)');
@@ -56,10 +56,10 @@ section('S1 v1.3.1: structure, version sync and update-tab-aligned wording');
   ok(flowText.endsWith('\n') && !flowText.endsWith('\n\n'), 'exactly one trailing newline');
   const tabNode = flow.find(n => n.type === 'tab');
   const infoM = String(tabNode.info).match(/v(\d+\.\d+\.\d+)/);
-  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.3.1', 'tab info version === version.json === 1.3.1', { info: infoM && infoM[1], vj: vjson.version });
-  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.3.1'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.3.1'"), 'both VERSION consts are 1.3.1');
+  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.3.2', 'tab info version === version.json === 1.3.2', { info: infoM && infoM[1], vj: vjson.version });
+  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.3.2'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.3.2'"), 'both VERSION consts are 1.3.2');
   const r = makeRunner();
-  ok(r.run('habridge.verfn', { payload: 'boot' }).payload === 'Running bridge version 1.3.1.', 'boot sentence template mirrors the update tab ("Running <thing> version <X>.")');
+  ok(r.run('habridge.verfn', { payload: 'boot' }).payload === 'Running bridge version 1.3.2.', 'boot sentence template mirrors the update tab ("Running <thing> version <X>.")');
   const groups = flow.filter(n => n.type === 'ui_group');
   const gnames = groups.map(g => g.name + ':' + g.order).sort().join('|');
   ok(groups.length === 2 && gnames === 'Status:1|Update:2', 'two half-width columns: Status and Update (order 1/2)', gnames);
@@ -94,6 +94,10 @@ section('S2 publisher: flatten, discovery once, fast filter, unset scalars, stat
   ok(Array.isArray(msgs) && msgs.length > 0, 'publisher returns MQTT messages');
   const configs = msgs.filter(m => String(m.topic).indexOf('/config') !== -1);
   ok(configs.length === 34, 'configs sent on first run: registered sensors + flattened store leaves (34)', configs.length);
+  const cfgOf = uid => { const c = configs.find(m => m.topic === 'homeassistant/sensor/heishamon_nr/' + uid + '/config'); return c ? JSON.parse(c.payload) : null; };
+  ok(cfgOf('rtc_automation_on_limit') && cfgOf('rtc_automation_on_limit').state_class === 'measurement' && !cfgOf('rtc_automation_on_limit').device_class, 'numeric key: state_class=measurement, no device_class when unit unknown');
+  ok(cfgOf('nr_top97_heater_start_delta') && cfgOf('nr_top97_heater_start_delta').state_class === 'measurement' && cfgOf('nr_top97_heater_start_delta').device_class === 'temperature' && cfgOf('nr_top97_heater_start_delta').unit_of_measurement === '\u00b0C', 'temperature key (Delta): device_class=temperature + unit C + state_class');
+  ok(cfgOf('nr_quiet_mode_level') && !('state_class' in cfgOf('nr_quiet_mode_level')) && !('device_class' in cfgOf('nr_quiet_mode_level')), 'non-numeric value (unset): no state_class/device_class, discovery not broken');
   const hasRtc = msgs.find(m => m.topic === 'heishamon/nr/rtc.automation_on_limit');
   ok(hasRtc && hasRtc.payload === '1' || (hasRtc && hasRtc.payload === '1.0'), 'nested object flattened to dotted key', hasRtc && hasRtc.payload);
   ok(msgs.some(m => m.topic === 'heishamon/nr/ccc.abc' && m.payload === '1'), 'F_CCC published');
@@ -135,8 +139,8 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
   ok(v[0] === null && v[1] && v[1].payload === 'Bridge update available: 1.4.0. Press [Update from GitHub].' && v[1].topic === 'HA Bridge', 'update available: one sentence on toast AND field, toast titled HA Bridge', v[1] && v[1].payload);
   ok(v[2] && v[2].payload === v[1].payload && v[2].topic === undefined, 'check result identical on the Update status field (no diverging formats)');
   // up to date
-  const v2 = r.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.3.1', flowUrl: RAWFLOW } });
-  ok(v2[0] === null && v2[1] && v2[1].payload === 'Up to date (1.3.1).' && v2[2].payload === v2[1].payload, 'up to date: short confirmation, same on both surfaces', v2[1] && v2[1].payload);
+  const v2 = r.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.3.2', flowUrl: RAWFLOW } });
+  ok(v2[0] === null && v2[1] && v2[1].payload === 'Up to date (1.3.2).' && v2[2].payload === v2[1].payload, 'up to date: short confirmation, same on both surfaces', v2[1] && v2[1].payload);
   // error sentence
   const v3 = r.run('habridge.brain', { habPhase: 'ver', statusCode: 404, payload: 'Not Found' });
   ok(v3[0] === null && v3[1] && v3[1].payload === 'Update failed: version.json HTTP 404.' && v3[1].topic === 'HA Bridge error' && v3[2].payload === v3[1].payload, 'fail(): same full sentence on toast and field, error topic', v3[1] && v3[1].payload);
@@ -219,7 +223,7 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
     { id: 'habridge.dash.tab', type: 'ui-page', ui: '', path: '/ha-bridge' }
   ]) });
   const g = r5.run('habridge.brain', { habPhase: 'adminflows', statusCode: 200, payload: { flows: [
-    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.3.1.' },
+    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.3.2.' },
     { id: 'habridge.dash.g', type: 'ui_group', tab: 'habridge.tab.0001' },
     { id: 'personal.1', type: 'inject' }
   ], rev: 'r1' } });
@@ -232,7 +236,7 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
     { id: 'habridge.dash.g', type: 'ui_group', tab: 'habridge.tab.0001' }
   ]) });
   const g2 = r6.run('habridge.brain', { habPhase: 'adminflows', statusCode: 200, payload: { flows: [
-    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.3.1.' },
+    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.3.2.' },
     { id: 'habridge.dash.g.old', type: 'ui_group', tab: 'habridge.tab.0001' }
   ], rev: 'r2' } });
   ok(g2[0] && g2[0].method === 'POST', 'same-family update still merges and deploys');

@@ -1,4 +1,4 @@
-// HA BRIDGE publisher for HeishaMoNR (v1.3.1) - separate tab, does not touch Ed's logic.
+// HA BRIDGE publisher for HeishaMoNR (v1.3.2) - separate tab, does not touch Ed's logic.
 // Reads the flow's own settings objects (global, file storage) and publishes
 // every value to MQTT, plus HA MQTT discovery configs once per key per restart.
 // Output 1: MQTT messages. Output 2: dashboard status (values count + timestamps).
@@ -31,6 +31,16 @@ for (let i = 1; i <= 10; i++) {
 
 // \"fast\" poll (60 s): keys that look like live state / triggers / limits
 const FAST = /state|power|setpoint|active|on_off|limit/i;
+
+// device_class + unit only for keys whose unit is known (HA rejects incompatible
+// combos, which would break discovery) - temperature setpoints/curves/deltas, Hz.
+// All other keys get state_class only when the value is numeric (see below).
+function DEVCLASS (key) {
+    if (/(^|\.)(ot[0-9]+|wt[0-9]+|setpoint|sp_direct_virt|sp_high|sp_low)$/i.test(key)) return ['temperature', '\u00b0C'];
+    if (/temp|delta/i.test(key)) return ['temperature', '\u00b0C'];
+    if (/hz$/i.test(key)) return ['frequency', 'Hz'];
+    return null;
+}
 
 const fast = (msg.topic === 'fast');
 
@@ -93,19 +103,24 @@ for (const key of Object.keys(flat)) {
     if (!seen[key]) {
         seen[key] = true;
         const uid = key.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+        const cfg = {
+            name: 'NR ' + key,
+            unique_id: 'heishamon_nr_' + uid,
+            state_topic: topic,
+            retain: true,
+            device: {
+                identifiers: ['heishamon_nr_flow'],
+                name: 'HeishaMon NR Flow',
+                manufacturer: 'HeishaMoNR bridge'
+            }
+        };
+        const sv = String(v);
+        if (sv.trim() !== '' && isFinite(Number(sv))) cfg.state_class = 'measurement';  // numeric -> HA recorder statistics
+        const dc = DEVCLASS(key);
+        if (dc) { cfg.device_class = dc[0]; cfg.unit_of_measurement = dc[1]; }
         msgs.push({
             topic: DISC_BASE + '/' + uid + '/config',
-            payload: JSON.stringify({
-                name: 'NR ' + key,
-                unique_id: 'heishamon_nr_' + uid,
-                state_topic: topic,
-                retain: true,
-                device: {
-                    identifiers: ['heishamon_nr_flow'],
-                    name: 'HeishaMon NR Flow',
-                    manufacturer: 'HeishaMoNR bridge'
-                }
-            }),
+            payload: JSON.stringify(cfg),
             retain: true, qos: 1
         });
     }
@@ -114,7 +129,7 @@ for (const key of Object.keys(flat)) {
 
 context.set('seen', seen);
 
-// ---------- dashboard status (v1.3.1, output 2) ----------
+// ---------- dashboard status (v1.3.2, output 2) ----------
 const nState = msgs.filter(m => String(m.topic).indexOf('/config') === -1).length;
 const now = new Date();
 const pad = (x) => String(x).padStart(2, '0');

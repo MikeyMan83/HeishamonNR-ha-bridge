@@ -1,4 +1,15 @@
-## v1.3.1 (current, 21 nodes)
+## v1.3.2 (current, 21 nodes)
+
+Discovery configs now let HA build long-term statistics for the nr_* entities (verified live: all 248 sensors had no state_class/device_class before):
+
+- `state_class: "measurement"` on every sensor whose value is numeric (non-numeric values like `unset` stay plain sensors - HA would reject statistics for them).
+- `device_class` + `unit_of_measurement` only where the unit is unambiguous: temperature keys (curve points ot*/wt*, setpoints, *Temp*, *Delta*, DHW_SP_*, NightReduction*, sched_* setpoint) get `temperature`/`°C`; `*Hz` keys get `frequency`/`Hz`. HA rejects incompatible device_class/unit combos, which would break discovery - so unknown keys deliberately get no device_class.
+- Effect after the next restart/update: hourly mean/min/max statistics for all numeric nr_* entities (recorder DB will grow again - intended). Existing history is kept.
+- Applies in place: same unique_id, so [Update from GitHub] + restart is enough; no entity re-creation.
+
+Harness re-run green (62/62, incl. new state_class/device_class asserts).
+
+## v1.3.1 (21 nodes)
 
 Self-update safety guard: before merging, the updater compares the dashboard family of the currently deployed `habridge.*` nodes (DB1 `ui_tab`/`ui_*` vs DB2 `ui-page`/`ui-*`) with the downloaded file. A framework-crossing update is refused with "dashboard framework change refused (db1 -> db2) ... Import the file manually instead. Nothing changed." — the Update button can no longer silently move the tab out of the current dashboard menu (the v2.0.x/Dashboard 2.0 incident). Same-family updates merge as before. Also fixed: the publisher func in the flow JSON was still stamped v1.2.1 while ha_bridge_code.js said v1.3.0 (byte-identity broken by the DB2 revert) - now both are v1.3.1 and the harness asserts byte-identity. Harness re-run green (59/59).
 
