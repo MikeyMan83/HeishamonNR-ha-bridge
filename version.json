@@ -1,5 +1,5 @@
 {
-  "version": "1.3.3",
+  "version": "1.4.0",
   "flowUrl": "https://raw.githubusercontent.com/MikeyMan83/HeishamonNR-ha-bridge/main/ha-bridge-flow.json",
-  "notes": "v1.3.3: discovery \"seen\" bookkeeping is now version-keyed (seen_v<VERSION>), so a self-update deploy (which keeps node context) republishes every HA discovery config exactly once per release - fixes state_class/device_class not landing after the v1.3.2 self-update. Also publishes the bridge version to HA as sensor nr.HAB_version. Immediate workaround without update: delete \"seen\" in the Node-RED Context Data sidebar (or restart Node-RED). See CHANGELOG.md."
+  "notes": "v1.4.0: updater hardening backported from the update tab / ClimateNR / SomfyNR updaters - palette pre-flight (GET /nodes before the deploy POST, refuses unknown node types, editor constructs exempt), pre-update snapshot (deep copy, node context) and a [Rollback last update] button that re-deploys it with a fresh rev. Update path: ver -> flow -> adminflows -> palette -> deploy. See CHANGELOG.md."
 }

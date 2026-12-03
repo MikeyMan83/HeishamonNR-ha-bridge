@@ -1,4 +1,13 @@
-## v1.3.3 (current, 21 nodes)
+## v1.4.0 (current, 22 nodes)
+
+Updater hardening backported from the HeishamonNR-update-tab / ClimateNR v0.4.0 / SomfyNR v0.6.0 trust model. No publisher behaviour change (only the `VERSION` const bump; the discovery `seen` map re-keys to `seen_v1.4.0`, so every HA discovery config is republished exactly once after the self-update — by design).
+
+- **Palette pre-flight**: the update path is now `ver -> flow -> adminflows -> palette -> deploy`. Before the deploy POST, `GET /nodes` verifies every node type of the merged flow is installed; a missing type refuses the update (`Update failed: node type(s) not in palette: ... nothing was deployed.`) instead of deploying a tab that breaks at restart. `tab`/`group` are editor constructs and exempt (the ClimateNR v0.4.0 lesson). A 401 on `/nodes` re-auths and resumes at the palette check.
+- **Pre-update snapshot + [Rollback last update]**: `adminflows` deep-copies the current flows into node context before merging (node context survives deploys — the v1.3.2 `seen` lesson — but a Node-RED process restart clears it; press rollback before restarting). The new button (22nd node, Update group) re-deploys the snapshot, reading the current flows first so the POST carries a fresh rev — a stale-rev retry loop is impossible. Success: `Rollback deployed: the state before the last update is restored. Flows restart now.`; the Update status field shows `Last update: rolled back.` Pressing again after a completed rollback reports there is nothing to roll back to.
+- The update toast adds no extra sentence; the button tooltip carries the restart + snapshot caveats.
+- Harness re-run green (83/83): new S5 covers the palette refusal (missing type listed, `tab` exempt), the palette 401 token-resume at `/nodes`, the rollback round-trip (pre-update snapshot content, fresh rev, personal nodes kept, new nodes gone), the post-rollback empty-snapshot wording, and the rollback 409/failure sentences.
+
+## v1.3.3 (21 nodes)
 
 Fix for "v1.3.2 pushed but HA entities still have no state_class": the discovery `seen` bookkeeping lived in node context, which is keyed by node id and **survives deploys** - so after the v1.3.2 self-update every key still counted as "seen" and no discovery config was republished (verified live: recorder reports statistics_metadata_missing on all nr_* entities).
 
