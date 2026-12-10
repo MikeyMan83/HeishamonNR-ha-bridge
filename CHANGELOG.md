@@ -1,4 +1,15 @@
-## v1.5.1 (current, 22 nodes)
+## v1.5.2 (current, 22 nodes)
+
+Live fix (10 Dec 2026): the v1.5.1 self-update was refused with `Update failed: node type(s) not in palette: subflow (Zonnescherm service). Install the missing nodes first; nothing was deployed.` - caused by a dead subflow definition left in the instance flows, entirely unrelated to the bridge.
+
+- **Root cause (verified from source + live)**: the v1.4.0 palette pre-flight (backported from ClimateNR) checked the ENTIRE merged flow set (`st.merged` = the whole instance plus the bridge update), while the NR-Somfy / NR-Climate tab updaters check only their own tab's nodes. Any pre-existing node with a type missing from the palette - an orphaned subflow definition, for instance - therefore blocked the bridge. And since the refusing code is the running code, the bridge could never self-update past it; the first unlock had to come from outside (NR-Somfy v0.7.18's dead-node sweep). For anyone picking up this repo on an instance with pre-existing garbage, the updater was a dead end.
+- **Fix (universality)**: the pre-flight now checks only the `habridge.*` nodes this update brings in - the merge phase already refuses downloaded files containing any other id, so the prefix exactly captures "the update's payload", and the tab updaters' trust model now applies to the bridge too. Pre-existing nodes elsewhere in the instance are already running there and are re-deployed unchanged: they can no longer block the bridge, and the repo works on any Node-RED instance regardless of pre-existing garbage. A type missing from the bridge's own downloaded flow still refuses the update (`nothing was deployed`).
+- **The 1.5.1 deadlock on the live instance** is cleared by the NR-Somfy v0.7.18 dead-node sweep (Somfy [Update from GitHub] twice), after which one bridge press lands 1.5.2 directly.
+- No publisher behaviour change (only the `VERSION` const bump; the discovery `seen` map re-keys to `seen_v1.5.2`, so every HA discovery config is republished exactly once after the self-update - by design).
+- Markers at 1.5.2 (tab info, brain/verfn/publisher VERSION, version.json).
+- Harness re-run green (97/97, +3): the palette-refusal fixture now asserts only the update's own missing type is named (the pre-existing `inject` node is NOT flagged), and a new universality fixture deploys with a dead `subflow` definition (type missing from the palette) on the instance - the exact 10 Dec live scenario - while a missing type in the downloaded flow still refuses.
+
+## v1.5.1 (22 nodes)
 
 Live fix (10 Dec 2026): HA raised a repair issue on `sensor.heishamon_nr_flow_nr_nr_t_zone_1` ('entity no longer has a state class'), so its long-term statistics stopped.
 

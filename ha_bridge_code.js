@@ -7,7 +7,7 @@
 
 const STATE_BASE = 'heishamon/nr';      // state topics: heishamon/nr/<key>
 const DISC_BASE  = 'homeassistant/sensor/heishamon_nr'; // discovery topics
-const VERSION = '1.5.1';
+const VERSION = '1.5.2';
 
 // Objects the flow persists (name = MQTT/HA prefix)
 const OBJECTS = {

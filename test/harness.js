@@ -56,8 +56,8 @@ section('S1 v1.3.2: structure, version sync and update-tab-aligned wording');
   ok(flowText.endsWith('\n') && !flowText.endsWith('\n\n'), 'exactly one trailing newline');
   const tabNode = flow.find(n => n.type === 'tab');
   const infoM = String(tabNode.info).match(/v(\d+\.\d+\.\d+)/);
-  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.5.1', 'tab info version === version.json === 1.5.1', { info: infoM && infoM[1], vj: vjson.version });
-  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.5.1'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.5.1'") && String(byid['habridge.func'].func).includes("const VERSION = '1.5.1'"), 'all three VERSION consts are 1.5.0');
+  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.5.2', 'tab info version === version.json === 1.5.2', { info: infoM && infoM[1], vj: vjson.version });
+  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.5.2'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.5.2'") && String(byid['habridge.func'].func).includes("const VERSION = '1.5.2'"), 'all three VERSION consts are 1.5.2');
   const r = makeRunner();
   const vb = r.run('habridge.verfn', { payload: 'boot' });
   ok(Array.isArray(vb) && vb[0].payload === 'Running bridge version ' + vjson.version + '.', 'boot sentence template mirrors the update tab ("Running <thing> version <X>.")');
@@ -323,10 +323,32 @@ section('S5 v1.4.0: palette pre-flight refusal, palette 401 resume, rollback tex
     { id: 'personal.1', type: 'inject' }
   ], rev: 'r1' } });
   const p1 = r7.run('habridge.brain', { habPhase: 'palette', statusCode: 200, payload: [{ types: ['mqtt-broker'] }] });
-  ok(p1[0] === null && p1[1] && p1[1].payload.indexOf('Update failed: node type(s) not in palette: inject (personal.1), mqtt out') === 0 &&
-     p1[1].payload.indexOf('nothing was deployed') !== -1,
-    'palette refusal names the missing types and states nothing was deployed', p1[1] && p1[1].payload);
+  ok(p1[0] === null && p1[1] && p1[1].payload.indexOf('Update failed: node type(s) not in palette: mqtt out (habridge.mqtt).') === 0,
+    'palette refusal names the missing type of the update\'s own nodes and states nothing was deployed', p1[1] && p1[1].payload);
+  ok(p1[1].payload.indexOf('inject') === -1 && p1[1].payload.indexOf('personal.1') === -1,
+    'v1.5.2: pre-existing personal nodes (inject, missing from the palette) are NOT flagged', p1[1] && p1[1].payload);
   ok(p1[1].payload.indexOf('(tab') === -1, 'the editor construct tab is exempt from the palette check');
+
+  // v1.5.2 universality: the exact 10 Dec live scenario - a dead subflow
+  // definition on the instance (type missing from the palette) no longer
+  // blocks the bridge; the update deploys around it, nodes ride along unchanged.
+  const r10 = makeRunner();
+  r10.run('habridge.brain', { payload: 'update' });
+  r10.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.6.0', flowUrl: RAWFLOW } });
+  r10.run('habridge.brain', { habPhase: 'flow', statusCode: 200, payload: JSON.stringify([
+    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.6.0 (test).' },
+    { id: 'habridge.mqtt', type: 'mqtt out', broker: '92e5b2c.00a8b5' }
+  ]) });
+  r10.run('habridge.brain', { habPhase: 'adminflows', statusCode: 200, payload: { flows: [
+    { id: 'personal.1', type: 'inject' },
+    { id: '090dd6fdbc576709', type: 'subflow', name: 'Zonnescherm service' }
+  ], rev: 'r1' } });
+  const u1 = r10.run('habridge.brain', { habPhase: 'palette', statusCode: 200, payload: [{ types: ['tab', 'group', 'mqtt-broker', 'mqtt out', 'inject'] }] });
+  ok(u1[0] && u1[0].method === 'POST' && u1[0].url === 'http://127.0.0.1:1880/flows' && u1[2] && u1[2].payload === 'Deploying bridge 1.6.0...',
+    'v1.5.2: a dead subflow definition (type not in palette) on the instance does not block the deploy', u1[1] && u1[1].payload);
+  const ub = u1[0] && JSON.parse(u1[0].payload);
+  ok(ub && ub.flows.some(n => n.id === '090dd6fdbc576709') && ub.flows.some(n => n.id === 'personal.1') && ub.flows.some(n => n.id === 'habridge.mqtt') && !ub.flows.some(n => n.id === 'habridge.tab.old'),
+    'v1.5.2: pre-existing nodes ride along unchanged; only habridge.* nodes are replaced', ub && ub.flows.map(n => n.id).join(','));
 
   // palette 401 -> token -> resume at GET /nodes
   const r8 = makeRunner();
