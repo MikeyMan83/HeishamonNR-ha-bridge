@@ -1,5 +1,5 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "flowUrl": "https://raw.githubusercontent.com/MikeyMan83/HeishamonNR-ha-bridge/main/ha-bridge-flow.json",
-  "notes": "v1.5.0: four-repo consistency round with NR-Somfy / NR-Climate / HeishamonNR-update-tab - version.json fetch via the GitHub contents API (base64 envelope, single origin, no per-PoP raw CDN edges), 60s http timeout, last update outcome persisted to file context and restored on boot, Node-RED-Deployment-Type: full on deploy and rollback, rollback re-reads /flows for a fresh rev. flowUrl deliberately stays on the pinned RAW URL: every pre-1.5.0 brain (1.3.x pin check) refuses a flowUrl that is not raw-pinned, so the raw form is the only bootstrap all brain generations accept; the 1.5.0 brain accepts raw or API and appends a cache-buster to raw fetches (which defeats the raw CDN lag). See CHANGELOG.md."
+  "notes": "v1.5.1: state_class in the discovery configs no longer depends on the value at publish time - a one-shot discovery publish racing a flow restart (value still 'unset') stripped state_class permanently and orphaned HA statistics (nr.T_zone_1, 10 Dec). The version bump re-keys the seen map to seen_v1.5.1, so every discovery config is republished exactly once and the affected entities heal automatically. flowUrl deliberately stays on the pinned RAW URL: every pre-1.5.0 brain refuses a non-raw flowUrl, and the 1.5.0+ brain accepts raw or API and appends a cache-buster to raw fetches. See CHANGELOG.md."
 }

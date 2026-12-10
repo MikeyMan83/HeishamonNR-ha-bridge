@@ -1,4 +1,12 @@
-## v1.5.0 (current, 22 nodes)
+## v1.5.1 (current, 22 nodes)
+
+Live fix (10 Dec 2026): HA raised a repair issue on `sensor.heishamon_nr_flow_nr_nr_t_zone_1` ('entity no longer has a state class'), so its long-term statistics stopped.
+
+- **Root cause (verified from source + live)**: discovery configs are published once per key per bridge version (`seen_v<VERSION>` node context). The v1.5.0 self-update republished every config seconds after the deploy restarted the flows; at that instant `nr.T_zone_1` was still `unset` (memory-context global, wiped by the restart), and the code only added `state_class` when the value at that moment was numeric. The config went out without `state_class`, was retained that way, and the seen map blocked any republish until the next version bump.
+- **Fix**: `state_class: measurement` is now assigned per key (excluded: `nr.HAB_version`, object-valued keys), independent of the instantaneous value. A discovery publish racing a flow restart can never strip statistics support again.
+- **Self-heal**: the version bump re-keys the seen map to `seen_v1.5.1`, so all discovery configs republish exactly once with the new rule after this self-update; the entity regains `state_class` and the HA repair issue resolves itself. Do NOT accept HA's offer to delete the old statistics. The 10 Dec 14:23 gap is not backfilled.
+
+## v1.5.0 (22 nodes)
 
 Four-repo consistency round with NR-Somfy 0.7.12 / NR-Climate 0.6.2 / HeishamonNR-update-tab 4.12.14 — backports the live-proven NR-Somfy 0.7.x lessons. No publisher behaviour change (only the `VERSION` const bump; the discovery `seen` map re-keys to `seen_v1.5.0`, so every HA discovery config is republished exactly once after the self-update — by design).
 

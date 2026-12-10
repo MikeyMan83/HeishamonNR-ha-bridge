@@ -7,7 +7,7 @@
 
 const STATE_BASE = 'heishamon/nr';      // state topics: heishamon/nr/<key>
 const DISC_BASE  = 'homeassistant/sensor/heishamon_nr'; // discovery topics
-const VERSION = '1.5.0';
+const VERSION = '1.5.1';
 
 // Objects the flow persists (name = MQTT/HA prefix)
 const OBJECTS = {
@@ -121,8 +121,10 @@ for (const key of Object.keys(flat)) {
                 manufacturer: 'HeishaMoNR bridge'
             }
         };
-        const sv = String(v);
-        if (sv.trim() !== '' && isFinite(Number(sv))) cfg.state_class = 'measurement';  // numeric -> HA recorder statistics
+        // v1.5.1: state_class is a property of the sensor, not of the instantaneous value.
+        // A discovery publish that races a flow restart (value still 'unset') used to strip
+        // state_class permanently (the seen map blocks republish), orphaning HA statistics.
+        if (key !== 'nr.HAB_version' && typeof v !== 'object') cfg.state_class = 'measurement';
         const dc = DEVCLASS(key);
         if (dc) { cfg.device_class = dc[0]; cfg.unit_of_measurement = dc[1]; }
         msgs.push({
