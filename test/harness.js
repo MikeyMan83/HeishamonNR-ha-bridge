@@ -29,9 +29,9 @@ function makeRunner() {
     const n = byid[id];
     if (!n || typeof n.func !== 'string') throw new Error('no func node ' + id);
     const node = { status: () => {}, log: () => {}, warn: () => {}, error: () => {} };
-    const context = {
-      get: (k) => ctxStore[id] && ctxStore[id][k],
-      set: (k, v) => { (ctxStore[id] = ctxStore[id] || {})[k] = v; }
+    const context = { // v1.5.0: store-aware, so 'file' context is provably used
+      get: (k, store) => { const s = ctxStore[id] = ctxStore[id] || {}; return store === 'file' ? (s.__file || {})[k] : s[k]; },
+      set: (k, v, store) => { const s = ctxStore[id] = ctxStore[id] || {}; if (store === 'file') { s.__file = s.__file || {}; s.__file[k] = v; } else s[k] = v; }
     };
     const global = {
       get: (k, store) => (store === 'file' ? globalFile[k] : (globalFile[k] !== undefined ? globalFile[k] : globalDefault[k])),
@@ -56,10 +56,17 @@ section('S1 v1.3.2: structure, version sync and update-tab-aligned wording');
   ok(flowText.endsWith('\n') && !flowText.endsWith('\n\n'), 'exactly one trailing newline');
   const tabNode = flow.find(n => n.type === 'tab');
   const infoM = String(tabNode.info).match(/v(\d+\.\d+\.\d+)/);
-  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.4.0', 'tab info version === version.json === 1.4.0', { info: infoM && infoM[1], vj: vjson.version });
-  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.4.0'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.4.0'") && String(byid['habridge.func'].func).includes("const VERSION = '1.4.0'"), 'all three VERSION consts are 1.4.0');
+  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.5.0', 'tab info version === version.json === 1.5.0', { info: infoM && infoM[1], vj: vjson.version });
+  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.5.0'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.5.0'") && String(byid['habridge.func'].func).includes("const VERSION = '1.5.0'"), 'all three VERSION consts are 1.5.0');
   const r = makeRunner();
-  ok(r.run('habridge.verfn', { payload: 'boot' }).payload === 'Running bridge version ' + vjson.version + '.', 'boot sentence template mirrors the update tab ("Running <thing> version <X>.")');
+  const vb = r.run('habridge.verfn', { payload: 'boot' });
+  ok(Array.isArray(vb) && vb[0].payload === 'Running bridge version ' + vjson.version + '.', 'boot sentence template mirrors the update tab ("Running <thing> version <X>.")');
+  ok(Array.isArray(vb) && vb[1].payload === 'No self-update recorded on this instance yet.', 'boot without a stored outcome shows the neutral status line (v1.5.0)');
+  const rv = makeRunner();
+  rv.ctxStore['habridge.verfn'] = { __file: { lastUpdate: { status: 'ok: running ' + vjson.version, at: '2026-12-10T12:00:00.000Z' } } };
+  const vv = rv.run('habridge.verfn', { payload: 'boot' });
+  ok(vv[1].payload === 'Last update 2026-12-10T12:00:00.000Z: ok: running ' + vjson.version, 'boot restores the persisted outcome into the Update status field (v1.5.0)', vv[1] && vv[1].payload);
+  ok(Number(byid['habridge.http'].timeout) === 60, 'http node carries a 60s timeout (v1.5.0)', byid['habridge.http'].timeout);
   const groups = flow.filter(n => n.type === 'ui_group');
   const gnames = groups.map(g => g.name + ':' + g.order).sort().join('|');
   ok(groups.length === 2 && gnames === 'Status:1|Update:2', 'two half-width columns: Status and Update (order 1/2)', gnames);
@@ -135,11 +142,11 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
   const RAWFLOW = 'https://raw.githubusercontent.com/MikeyMan83/HeishamonNR-ha-bridge/main/ha-bridge-flow.json';
   // button -> fetch version.json
   const c = r.run('habridge.brain', { payload: 'check' });
-  ok(c && c[0] && c[0].url === RAWVJ + '?t=' + c[0].url.split('?t=')[1] && c[0].url.indexOf(RAWVJ) === 0 && c[0].method === 'GET', '[Check for updates] fetches the pinned version.json (cache-busted)', c && c[0] && c[0].url);
+  ok(c && c[0] && c[0].url === 'https://api.github.com/repos/MikeyMan83/HeishamonNR-ha-bridge/contents/version.json' && c[0].method === 'GET' && c[0].headers['Cache-Control'] === 'no-cache', '[Check for updates] fetches version.json via the GitHub contents API (single origin, v1.5.0)', c && c[0] && c[0].url);
   ok(c[1] === null && c[2] === null, 'check phase itself displays nothing yet');
   // newer version found
-  const v = r.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.5.0', flowUrl: RAWFLOW } });
-  ok(v[0] === null && v[1] && v[1].payload === 'Bridge update available: 1.5.0. Press [Update from GitHub].' && v[1].topic === 'HA Bridge', 'update available: one sentence on toast AND field, toast titled HA Bridge', v[1] && v[1].payload);
+  const v = r.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.6.0', flowUrl: RAWFLOW } });
+  ok(v[0] === null && v[1] && v[1].payload === 'Bridge update available: 1.6.0. Press [Update from GitHub].' && v[1].topic === 'HA Bridge', 'update available: one sentence on toast AND field, toast titled HA Bridge', v[1] && v[1].payload);
   ok(v[2] && v[2].payload === v[1].payload && v[2].topic === undefined, 'check result identical on the Update status field (no diverging formats)');
   // up to date
   const v2 = r.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: vjson.version, flowUrl: RAWFLOW } });
@@ -147,8 +154,10 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
   // error sentence
   const v3 = r.run('habridge.brain', { habPhase: 'ver', statusCode: 404, payload: 'Not Found' });
   ok(v3[0] === null && v3[1] && v3[1].payload === 'Update failed: version.json HTTP 404.' && v3[1].topic === 'HA Bridge error' && v3[2].payload === v3[1].payload, 'fail(): same full sentence on toast and field, error topic', v3[1] && v3[1].payload);
+  const luF = ((r.ctxStore['habridge.brain'] || {}).__file || {}).lastUpdate;
+  ok(luF && String(luF.status).indexOf('failed: version.json HTTP 404') === 0, 'fail() persists the outcome to the file store (v1.5.0)', luF);
   // tampered flowUrl
-  const v4 = r.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.5.0', flowUrl: 'https://evil.example/x.json' } });
+  const v4 = r.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.6.0', flowUrl: 'https://evil.example/x.json' } });
   ok(v4[1] && v4[1].payload.indexOf('Update failed: flowUrl refused') === 0, 'flowUrl outside the repo refused');
   // network error
   const v5 = r.run('habridge.brain', { error: { message: 'dns gone' } });
@@ -157,21 +166,21 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
   // update button -> check -> download
   const r2 = makeRunner();
   r2.run('habridge.brain', { payload: 'update' });
-  r2.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.5.0', flowUrl: RAWFLOW } });
+  r2.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.6.0', flowUrl: RAWFLOW } });
   const dl = r2.run('habridge.brain', { habPhase: 'flow', statusCode: 200, payload: JSON.stringify([
-    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.5.0 (test).' },
+    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.6.0 (test).' },
     { id: 'habridge.mqtt', type: 'mqtt out', broker: '92e5b2c.00a8b5' }
   ]) });
-  ok(dl[2] && dl[2].payload === 'Downloaded bridge 1.5.0. Deploying...', 'download phase status sentence', dl[2] && dl[2].payload);
+  ok(dl[2] && dl[2].payload === 'Downloaded bridge 1.6.0. Deploying...', 'download phase status sentence', dl[2] && dl[2].payload);
   ok(dl[0] && dl[0].url === 'http://127.0.0.1:1880/flows', 'download ok -> read running flows via loopback Admin API', dl[0] && dl[0].url);
   // 401 -> token request (env credentials)
   const t = r2.run('habridge.brain', { habPhase: 'adminflows', statusCode: 401, payload: {} });
   ok(!t[0] && t[1] && t[1].payload.indexOf('Update failed: Admin login required') === 0, '401 without env credentials fails with a clear sentence', t[1] && t[1].payload);
   r2.envVars['HAB_ADMIN_USER'] = 'u'; r2.envVars['HAB_ADMIN_PASS'] = 'p';
   r2.run('habridge.brain', { payload: 'update' });
-  r2.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.5.0', flowUrl: RAWFLOW } });
+  r2.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.6.0', flowUrl: RAWFLOW } });
   r2.run('habridge.brain', { habPhase: 'flow', statusCode: 200, payload: JSON.stringify([
-    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.5.0 (test).' },
+    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.6.0 (test).' },
     { id: 'habridge.mqtt', type: 'mqtt out', broker: '92e5b2c.00a8b5' }
   ]) });
   const t2 = r2.run('habridge.brain', { habPhase: 'adminflows', statusCode: 401, payload: {} });
@@ -184,9 +193,9 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
   // merge (v2 shape): personal nodes survive, old bridge nodes replaced, broker rescue
   const r3 = makeRunner();
   r3.run('habridge.brain', { payload: 'update' });
-  r3.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.5.0', flowUrl: RAWFLOW } });
+  r3.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.6.0', flowUrl: RAWFLOW } });
   r3.run('habridge.brain', { habPhase: 'flow', statusCode: 200, payload: JSON.stringify([
-    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.5.0 (test).' },
+    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.6.0 (test).' },
     { id: 'habridge.mqtt', type: 'mqtt out', broker: '92e5b2c.00a8b5' }
   ]) });
   const d = r3.run('habridge.brain', { habPhase: 'adminflows', statusCode: 200, payload: { flows: [
@@ -203,6 +212,7 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
   ok(d2[0] && d2[0].method === 'POST' && typeof d2[0].payload === 'string', 'palette ok -> POST /flows deploy');
   const body = JSON.parse(d2[0].payload);
   ok(body.rev === 'r1' && d2[0].headers['Node-RED-API-Version'] === 'v2', 'v2 shape: rev + API version header');
+  ok(d2[0].headers['Node-RED-Deployment-Type'] === 'full', 'deploy POST carries Node-RED-Deployment-Type full (v1.5.0)');
   ok(body.flows.some(n => n.id === 'personal.tab.1'), 'personal tabs survive the merge');
   ok(!body.flows.some(n => n.id === 'habridge.tab.old') && body.flows.some(n => n.id === 'habridge.tab.0001'), 'only habridge.* nodes are replaced');
   ok(body.flows.find(n => n.id === 'habridge.mqtt').broker === 'broker.local', 'broker rescue: pinned broker id missing -> locally most-used broker');
@@ -214,23 +224,28 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
   const rb2 = r3.run('habridge.brain', { habPhase: 'rollbackflows', statusCode: 200, payload: { flows: [], rev: 'r9' } });
   const rbBody = JSON.parse(rb2[0].payload);
   ok(rbBody.rev === 'r9' && rb2[0].headers['Node-RED-API-Version'] === 'v2', 'rollback POST carries the fresh rev');
+  ok(rb2[0].headers['Node-RED-Deployment-Type'] === 'full', 'rollback POST carries Node-RED-Deployment-Type full (v1.5.0)');
   ok(rbBody.flows.some(n => n.id === 'habridge.tab.old') && !rbBody.flows.some(n => n.id === 'habridge.mqtt') && rbBody.flows.some(n => n.id === 'personal.tab.1'),
     'rollback POSTs the pre-update snapshot: old bridge nodes back, new ones gone, personal nodes kept', rbBody.flows.map(n => n.id).join(','));
   const rb3 = r3.run('habridge.brain', { habPhase: 'rollbackdeploy', statusCode: 200, payload: {} });
   ok(rb3[1] && rb3[1].payload === 'Rollback deployed: the state before the last update is restored. Flows restart now.' && rb3[1].topic === 'HA Bridge',
     'rollback success sentence on the toast', rb3[1] && rb3[1].payload);
   ok(rb3[2] && rb3[2].payload === 'Last update: rolled back.', 'rollback line on the Update status field', rb3[2] && rb3[2].payload);
+  const luR = ((r3.ctxStore['habridge.brain'] || {}).__file || {}).lastUpdate;
+  ok(luR && luR.status === 'rolled back to the pre-update snapshot (ok)', 'rollback success persists to the file store (v1.5.0)', luR);
   const rb4 = r3.run('habridge.brain', { payload: 'rollback' });
   ok(rb4[0] === null && rb4[1] && rb4[1].payload === 'No update snapshot available. Nothing to roll back to.' && rb4[2].payload === rb4[1].payload,
     'rollback after a completed rollback: nothing left to roll back to (snapshot cleared)', rb4[1] && rb4[1].payload);
   const dep = r3.run('habridge.brain', { habPhase: 'deploy', statusCode: 200, payload: {} });
-  ok(dep[1] && dep[1].payload === 'Bridge update succeeded: now running 1.5.0. Fields refresh after the restart.' && dep[1].topic === 'HA Bridge', 'deploy success sentence (no arrow shorthand)', dep[1] && dep[1].payload);
-  ok(dep[2] && dep[2].payload === 'Last update: 1.5.0 (ok).', 'last-update line on the Update status field', dep[2] && dep[2].payload);
+  ok(dep[1] && dep[1].payload === 'Bridge update succeeded: now running 1.6.0. Fields refresh after the restart.' && dep[1].topic === 'HA Bridge', 'deploy success sentence (no arrow shorthand)', dep[1] && dep[1].payload);
+  ok(dep[2] && dep[2].payload === 'Last update: 1.6.0 (ok).', 'last-update line on the Update status field', dep[2] && dep[2].payload);
+  const luD = ((r3.ctxStore['habridge.brain'] || {}).__file || {}).lastUpdate;
+  ok(luD && luD.status === 'ok: running 1.6.0', 'deploy success persists ok: running <version> to the file store (v1.5.0)', luD);
   const dep2 = makeRunner();
   dep2.run('habridge.brain', { payload: 'update' });
-  dep2.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.5.0', flowUrl: RAWFLOW } });
+  dep2.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.6.0', flowUrl: RAWFLOW } });
   dep2.run('habridge.brain', { habPhase: 'flow', statusCode: 200, payload: JSON.stringify([
-    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.5.0 (test).' },
+    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.6.0 (test).' },
     { id: 'habridge.mqtt', type: 'mqtt out', broker: '92e5b2c.00a8b5' }
   ]) });
   dep2.run('habridge.brain', { habPhase: 'adminflows', statusCode: 200, payload: [] });
@@ -239,12 +254,23 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
   ok(dep3[1] && dep3[1].payload === 'Update failed: flows changed meanwhile (rev conflict). Press [Update from GitHub] again.' && dep3[2].payload === dep3[1].payload, 'rev conflict: one sentence with the button name on both surfaces', dep3[1] && dep3[1].payload);
 
 
+  // v1.5.0: GitHub contents-API fetches (base64 envelope, no cache-buster, UA header)
+  const APIFLOW = 'https://api.github.com/repos/MikeyMan83/HeishamonNR-ha-bridge/contents/ha-bridge-flow.json';
+  const rA = makeRunner();
+  rA.run('habridge.brain', { payload: 'update' });
+  const va = rA.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { content: Buffer.from(JSON.stringify({ version: '1.6.0', flowUrl: APIFLOW })).toString('base64'), encoding: 'base64' } });
+  ok(va[0] && va[0].url === APIFLOW && va[0].headers['User-Agent'] === 'HA-bridge-updater' && String(va[0].url).indexOf('?t=') === -1, 'version.json envelope decodes; the API-pinned flowUrl is fetched without a cache-buster (v1.5.0)', va[0] && va[0].url);
+  const fa = rA.run('habridge.brain', { habPhase: 'flow', statusCode: 200, payload: { content: Buffer.from(JSON.stringify([
+    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.6.0 (test).' },
+    { id: 'habridge.mqtt', type: 'mqtt out', broker: '92e5b2c.00a8b5' }
+  ])).toString('base64'), encoding: 'base64' } });
+  ok(fa[0] && fa[0].url === 'http://127.0.0.1:1880/flows', 'the flow envelope decodes and proceeds to the Admin API (v1.5.0)', fa[0] && fa[0].url);
   // dashboard-family guard: framework-crossing update refused, nothing deployed
   const r5 = makeRunner();
   r5.run('habridge.brain', { payload: 'update' });
-  r5.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.5.0', flowUrl: RAWFLOW } });
+  r5.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.6.0', flowUrl: RAWFLOW } });
   r5.run('habridge.brain', { habPhase: 'flow', statusCode: 200, payload: JSON.stringify([
-    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.5.0 (test).' },
+    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.6.0 (test).' },
     { id: 'habridge.dash.tab', type: 'ui-page', ui: '', path: '/ha-bridge' }
   ]) });
   const g = r5.run('habridge.brain', { habPhase: 'adminflows', statusCode: 200, payload: { flows: [
@@ -255,9 +281,9 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
   ok(g[0] === null && g[1] && g[1].payload.indexOf('Update failed: dashboard framework change refused (db1 -> db2)') === 0, 'framework-crossing update refused with a clear sentence, no POST /flows', g[1] && g[1].payload);
   const r6 = makeRunner();
   r6.run('habridge.brain', { payload: 'update' });
-  r6.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.5.0', flowUrl: RAWFLOW } });
+  r6.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.6.0', flowUrl: RAWFLOW } });
   r6.run('habridge.brain', { habPhase: 'flow', statusCode: 200, payload: JSON.stringify([
-    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.5.0 (test).' },
+    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.6.0 (test).' },
     { id: 'habridge.dash.g', type: 'ui_group', tab: 'habridge.tab.0001' }
   ]) });
   const g2 = r6.run('habridge.brain', { habPhase: 'adminflows', statusCode: 200, payload: { flows: [
@@ -270,7 +296,7 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
   // download validation
   const r4 = makeRunner();
   r4.run('habridge.brain', { payload: 'update' });
-  r4.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.5.0', flowUrl: RAWFLOW } });
+  r4.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.6.0', flowUrl: RAWFLOW } });
   const bad1 = r4.run('habridge.brain', { habPhase: 'flow', statusCode: 200, payload: JSON.stringify([{ id: 'foreign.node', type: 'tab' }]) });
   ok(bad1[1] && bad1[1].payload === 'Update failed: non-bridge node id in downloaded file: foreign.node.', 'foreign ids refused');
   const bad2 = r4.run('habridge.brain', { habPhase: 'flow', statusCode: 200, payload: JSON.stringify([{ id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v0.0.1 (mismatch).' }]) });
@@ -286,9 +312,9 @@ section('S5 v1.4.0: palette pre-flight refusal, palette 401 resume, rollback tex
   // palette refusal: a type missing from the palette blocks the deploy
   const r7 = makeRunner();
   r7.run('habridge.brain', { payload: 'update' });
-  r7.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.5.0', flowUrl: RAWFLOW } });
+  r7.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.6.0', flowUrl: RAWFLOW } });
   r7.run('habridge.brain', { habPhase: 'flow', statusCode: 200, payload: JSON.stringify([
-    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.5.0 (test).' },
+    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.6.0 (test).' },
     { id: 'habridge.mqtt', type: 'mqtt out', broker: '92e5b2c.00a8b5' }
   ]) });
   r7.run('habridge.brain', { habPhase: 'adminflows', statusCode: 200, payload: { flows: [
@@ -304,9 +330,9 @@ section('S5 v1.4.0: palette pre-flight refusal, palette 401 resume, rollback tex
   const r8 = makeRunner();
   r8.envVars['HAB_ADMIN_USER'] = 'u'; r8.envVars['HAB_ADMIN_PASS'] = 'p';
   r8.run('habridge.brain', { payload: 'update' });
-  r8.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.5.0', flowUrl: RAWFLOW } });
+  r8.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.6.0', flowUrl: RAWFLOW } });
   r8.run('habridge.brain', { habPhase: 'flow', statusCode: 200, payload: JSON.stringify([
-    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.5.0 (test).' },
+    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.6.0 (test).' },
     { id: 'habridge.mqtt', type: 'mqtt out', broker: '92e5b2c.00a8b5' }
   ]) });
   r8.run('habridge.brain', { habPhase: 'adminflows', statusCode: 200, payload: { flows: [
@@ -323,9 +349,9 @@ section('S5 v1.4.0: palette pre-flight refusal, palette 401 resume, rollback tex
   // rollback rev conflict + failure wording
   const r9 = makeRunner();
   r9.run('habridge.brain', { payload: 'update' });
-  r9.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.5.0', flowUrl: RAWFLOW } });
+  r9.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.6.0', flowUrl: RAWFLOW } });
   r9.run('habridge.brain', { habPhase: 'flow', statusCode: 200, payload: JSON.stringify([
-    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.5.0 (test).' },
+    { id: 'habridge.tab.0001', type: 'tab', info: 'HA Bridge v1.6.0 (test).' },
     { id: 'habridge.mqtt', type: 'mqtt out', broker: '92e5b2c.00a8b5' }
   ]) });
   r9.run('habridge.brain', { habPhase: 'adminflows', statusCode: 200, payload: { flows: [

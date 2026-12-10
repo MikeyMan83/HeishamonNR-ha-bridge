@@ -1,4 +1,15 @@
-## v1.4.0 (current, 22 nodes)
+## v1.5.0 (current, 22 nodes)
+
+Four-repo consistency round with NR-Somfy 0.7.12 / NR-Climate 0.6.2 / HeishamonNR-update-tab 4.12.14 — backports the live-proven NR-Somfy 0.7.x lessons. No publisher behaviour change (only the `VERSION` const bump; the discovery `seen` map re-keys to `seen_v1.5.0`, so every HA discovery config is republished exactly once after the self-update — by design).
+
+- **GitHub contents-API fetches**: `version.json` and the flow file are now fetched from `api.github.com/repos/MikeyMan83/HeishamonNR-ha-bridge/contents/...` (base64 envelope decoded in the brain, `Cache-Control: no-cache`, `User-Agent: HA-bridge-updater`, no cache-buster) instead of `raw.githubusercontent.com` + `?t=` cache-buster — raw per-PoP CDN edges can serve stale files right after a push (the NR-Somfy v0.7.10 lesson). The `flowUrl` pin check accepts both the raw and the API prefix of this repo; `version.json` now pins the API URL.
+- **60 s http timeout** on the single http node, so a dead call surfaces via the catch scope instead of stalling the phase machine.
+- **Persistent last-update status (NR-Somfy v0.7.3 pattern)**: every final outcome (deploy success/409, rollback success/409, any failure) is written to file context as `lastUpdate`; the boot path (`habridge.verfn`, now 2 outputs) restores it into the **Update status** field after a restart, because toasts disappear and widgets reset. The **Version** field keeps its `Running bridge version X.` sentence.
+- **`Node-RED-Deployment-Type: full`** on the deploy and rollback POSTs, matching the other three updaters.
+- Markers at 1.5.0 (tab info, brain/verfn/publisher VERSION, version.json).
+- Harness re-run green (93/93, +10): store-aware context mock (the `file` store is provably used), envelope decode for both fetches, the API-pinned flowUrl fetched without a cache-buster, lastUpdate persistence for fail/deploy/rollback, boot restore, Deployment-Type headers, 60 s timeout. Fixtures' "newer" version moved to 1.6.0.
+
+## v1.4.0 (22 nodes)
 
 Updater hardening backported from the HeishamonNR-update-tab / ClimateNR v0.4.0 / SomfyNR v0.6.0 trust model. No publisher behaviour change (only the `VERSION` const bump; the discovery `seen` map re-keys to `seen_v1.4.0`, so every HA discovery config is republished exactly once after the self-update — by design).
 

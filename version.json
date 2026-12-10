@@ -1,5 +1,5 @@
 {
-  "version": "1.4.0",
-  "flowUrl": "https://raw.githubusercontent.com/MikeyMan83/HeishamonNR-ha-bridge/main/ha-bridge-flow.json",
-  "notes": "v1.4.0: updater hardening backported from the update tab / ClimateNR / SomfyNR updaters - palette pre-flight (GET /nodes before the deploy POST, refuses unknown node types, editor constructs exempt), pre-update snapshot (deep copy, node context) and a [Rollback last update] button that re-deploys it with a fresh rev. Update path: ver -> flow -> adminflows -> palette -> deploy. See CHANGELOG.md."
+  "version": "1.5.0",
+  "flowUrl": "https://api.github.com/repos/MikeyMan83/HeishamonNR-ha-bridge/contents/ha-bridge-flow.json",
+  "notes": "v1.5.0: four-repo consistency round with NR-Somfy / NR-Climate / HeishamonNR-update-tab - version.json and the flow are fetched via the GitHub contents API (base64 envelope, single origin, no per-PoP raw CDN edges), 60s http timeout, the last update outcome is persisted to file context and restored on boot, deploys carry Node-RED-Deployment-Type: full. Rollback re-reads /flows for a fresh rev. See CHANGELOG.md."
 }
