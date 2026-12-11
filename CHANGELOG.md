@@ -1,4 +1,12 @@
-## v1.5.2 (current, 22 nodes)
+## v1.5.3 (current, 22 nodes)
+
+True re-install (11 Dec 2026): the Flow manager v0.5.7 gives the bridge row a state-aware button that reads Re-install when the line says up to date - but the v1.5.2 brain short-circuited an update press on a non-newer remote (`Up to date (x).`, no download), so the button would have been a lie.
+
+- **Change (one gate, ver phase)**: `if (st.pending === 'check' || !newer)` becomes `if (st.pending === 'check')`, and the deploy request's status becomes `newer ? 'Bridge update available...' : 'Already on <v> - re-applying from GitHub anyway...'`. The download, validation, palette pre-flight (own-nodes scope, v1.5.2), merge and deploy chains are version-agnostic and unchanged; a same-version press re-deploys the identical flow (0 of 22 nodes changed, fields refresh after the restart).
+- **Check stays read-only**: a check press still reports `Up to date (<v>).` and downloads nothing.
+- **Why not earlier**: pre-0.5.7 the Flow manager rows said a static `Update`, so a same-version press short-circuiting was correct behavior, not a bug (verified in source: NR-Somfy 0.7.20 and NR-Climate 0.6.16 already force-redeploy on their update press; this brings the bridge in line with them).
+
+## v1.5.2 (22 nodes)
 
 Live fix (10 Dec 2026): the v1.5.1 self-update was refused with `Update failed: node type(s) not in palette: subflow (Zonnescherm service). Install the missing nodes first; nothing was deployed.` - caused by a dead subflow definition left in the instance flows, entirely unrelated to the bridge.
 
