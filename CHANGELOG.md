@@ -1,3 +1,14 @@
+## Test collateral re-sync (no version bump, 14 Dec 2026; flow nodes unchanged)
+
+The v1.5.3 release forgot its own test collateral; main was red on `node test/harness.js` (92 passed, 5 failed). All five failures traced to stale collateral, none to the flow:
+
+- `ha_bridge_code.js` still carried `const VERSION = '1.5.2';` (the harness asserts byte-identity with the publisher func): re-synced to 1.5.3.
+- `ha-bridge-flow.json` had lost its trailing newline (the harness asserts exactly one): restored. No node changed.
+- The harness version-sync pins still said 1.5.2 (tab info === version.json === the three VERSION consts): bumped to 1.5.3.
+- The "up to date" brain check still expected the pre-1.5.3 short-circuit; rewritten as two checks: a check press stays read-only (`Up to date (x).`, nothing downloaded), and an update press with an equal remote is the v1.5.3 forced redeploy (downloads the flow, status `Already on <v> - re-applying from GitHub anyway...`).
+- README: the three 1.5.0-era version mentions bumped to 1.5.3.
+- Result: `node test/harness.js` runs 99 passed, 0 failed (was 92 passed, 5 failed on main).
+
 ## v1.5.3 (current, 22 nodes)
 
 True re-install (11 Dec 2026): the Flow manager v0.5.7 gives the bridge row a state-aware button that reads Re-install when the line says up to date - but the v1.5.2 brain short-circuited an update press on a non-newer remote (`Up to date (x).`, no download), so the button would have been a lie.

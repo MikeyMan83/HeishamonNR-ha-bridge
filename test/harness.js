@@ -56,8 +56,8 @@ section('S1 v1.3.2: structure, version sync and update-tab-aligned wording');
   ok(flowText.endsWith('\n') && !flowText.endsWith('\n\n'), 'exactly one trailing newline');
   const tabNode = flow.find(n => n.type === 'tab');
   const infoM = String(tabNode.info).match(/v(\d+\.\d+\.\d+)/);
-  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.5.2', 'tab info version === version.json === 1.5.2', { info: infoM && infoM[1], vj: vjson.version });
-  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.5.2'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.5.2'") && String(byid['habridge.func'].func).includes("const VERSION = '1.5.2'"), 'all three VERSION consts are 1.5.2');
+  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.5.3', 'tab info version === version.json === 1.5.3', { info: infoM && infoM[1], vj: vjson.version });
+  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.5.3'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.5.3'") && String(byid['habridge.func'].func).includes("const VERSION = '1.5.3'"), 'all three VERSION consts are 1.5.3');
   const r = makeRunner();
   const vb = r.run('habridge.verfn', { payload: 'boot' });
   ok(Array.isArray(vb) && vb[0].payload === 'Running bridge version ' + vjson.version + '.', 'boot sentence template mirrors the update tab ("Running <thing> version <X>.")');
@@ -150,9 +150,14 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
   const v = r.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.6.0', flowUrl: RAWFLOW } });
   ok(v[0] === null && v[1] && v[1].payload === 'Bridge update available: 1.6.0. Press [Update from GitHub].' && v[1].topic === 'HA Bridge', 'update available: one sentence on toast AND field, toast titled HA Bridge', v[1] && v[1].payload);
   ok(v[2] && v[2].payload === v[1].payload && v[2].topic === undefined, 'check result identical on the Update status field (no diverging formats)');
-  // up to date
+  // up to date via a CHECK press (stays read-only, v1.5.3)
+  const c2 = r.run('habridge.brain', { payload: 'check' });
   const v2 = r.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: vjson.version, flowUrl: RAWFLOW } });
-  ok(v2[0] === null && v2[1] && v2[1].payload === 'Up to date (' + vjson.version + ').' && v2[2].payload === v2[1].payload, 'up to date: short confirmation, same on both surfaces', v2[1] && v2[1].payload);
+  ok(v2[0] === null && v2[1] && v2[1].payload === 'Up to date (' + vjson.version + ').' && v2[2].payload === v2[1].payload, 'up to date (check press): short confirmation, same on both surfaces, nothing downloaded', v2[1] && v2[1].payload);
+  // v1.5.3: an UPDATE press with an equal remote version is a forced redeploy (Re-install)
+  const vEq = r.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: vjson.version, flowUrl: RAWFLOW } });
+  ok(vEq[0] && vEq[0].method === 'GET' && vEq[0].url.indexOf(RAWFLOW) === 0 && vEq[1] === null, 'v1.5.3 re-install: equal version still downloads the flow (update press is an explicit command)', vEq[0] && vEq[0].url);
+  ok(vEq[2] && vEq[2].payload === 'Already on ' + vjson.version + ' - re-applying from GitHub anyway...', 'v1.5.3 re-install: status sentence on the Update status field', vEq[2] && vEq[2].payload);
   // error sentence
   const v3 = r.run('habridge.brain', { habPhase: 'ver', statusCode: 404, payload: 'Not Found' });
   ok(v3[0] === null && v3[1] && v3[1].payload === 'Update failed: version.json HTTP 404.' && v3[1].topic === 'HA Bridge error' && v3[2].payload === v3[1].payload, 'fail(): same full sentence on toast and field, error topic', v3[1] && v3[1].payload);
