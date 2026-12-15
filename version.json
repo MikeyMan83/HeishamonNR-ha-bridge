@@ -1,5 +1,5 @@
 {
-  "version": "1.5.3",
+  "version": "1.5.4",
   "flowUrl": "https://raw.githubusercontent.com/MikeyMan83/HeishamonNR-ha-bridge/main/ha-bridge-flow.json",
-  "notes": "v1.5.3: an update press is now an explicit command: when the remote version is not newer the download and deploy still run, so a same-version press is a true re-install (the NR-Somfy updater pattern; a check press stays read-only and still reports 'Up to date'). This unblocks the Flow manager's state-aware bridge row button, which reads Re-install when the line says up to date. Validation, carry-over, merge scope and rollback are unchanged. See CHANGELOG.md."
+  "notes": "v1.5.4: the dashboard update group is retired ([Check for updates], [Update from GitHub], [Rollback last update] and the Update status field) - the Flow manager owns checking and updating (its bridge row button sends { payload: 'update' }); the check, update and rollback machinery stays as machine contract. lastUpdate markers moved from node context to FLOW file context, fixing the dead boot restore (node context is private per node). Same-version update presses are still forced re-installs. See CHANGELOG.md."
 }

@@ -1,3 +1,16 @@
+## [1.5.4] - 2026-12-15
+
+### Removed
+- The dashboard **Update** group: [Check for updates], [Update from GitHub], [Rollback last update] and the **Update status** field (22 -> 17 nodes). The Flow manager owns checking and updating: its state-aware bridge row button sends `{ payload: 'update' }` to the same brain, and the FM boot check refreshes the report after every restart. The Status group goes full width (Version / Values / Last publish).
+- The check, update and rollback machinery in the brain stays as machine contract (dispatchable by injected message); the retired widget outputs stay present but unwired for editor stability. Sentence templates no longer name the retired buttons (`Install it from the Flow manager tab.`, `Press the bridge row on the Flow manager tab again.`).
+
+### Fixed
+- `lastUpdate` markers moved from node context to **flow** file context (the NR-Somfy v0.7.20 fix): node context is private per node, so `habridge.verfn`'s boot restore read its own always-empty namespace and the boot restore could never fire. The brain writes `flow.set('lastUpdate', ..., 'file')`; verfn reads `flow.get(...)` in a try/catch.
+
+### Verified
+- harness 99 -> 116 checks: update-group retirement structure pins, per-node context mocks with a shared flow store, the cross-node scope regression (the real brain run to a deploy outcome, then verfn healing via the flow store with an empty own node context), and a pin that the old node-scope read is really gone.
+- Discovery republishes once after this ride (the publisher seen-map re-keys to `seen_v1.5.4`) - expected.
+
 ## Test collateral re-sync (no version bump, 14 Dec 2026; flow nodes unchanged)
 
 The v1.5.3 release forgot its own test collateral; main was red on `node test/harness.js` (92 passed, 5 failed). All five failures traced to stale collateral, none to the flow:

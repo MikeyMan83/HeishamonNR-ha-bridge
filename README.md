@@ -1,8 +1,8 @@
 # HeishamonNR-ha-bridge
 
-Importable Node-RED tab for [HeishaMoNR](https://github.com/edterbak/HeishaMoNR) that pushes **all flow settings and automation state** to MQTT with Home Assistant auto-discovery, so every internal value becomes a normal HA sensor with history. Since v1.2.0 the tab has its own dashboard page and keeps itself current from this repo, in line with [HeishamonNR-update-tab](https://github.com/MikeyMan83/HeishamonNR-update-tab).
+Importable Node-RED tab for [HeishaMoNR](https://github.com/edterbak/HeishaMoNR) that pushes **all flow settings and automation state** to MQTT with Home Assistant auto-discovery, so every internal value becomes a normal HA sensor with history. Since v1.2.0 the tab keeps itself current from this repo, in line with [HeishamonNR-update-tab](https://github.com/MikeyMan83/HeishamonNR-update-tab); since v1.5.4 the dashboard shows status only and updates are driven from the Flow manager tab.
 
-- Flow file: [`ha-bridge-flow.json`](ha-bridge-flow.json), **v1.5.3** (see [`version.json`](version.json) and [`CHANGELOG.md`](CHANGELOG.md)); all node ids prefixed `habridge`, so an import never collides with package ids. Nodes carry editor coordinates, so the tab lays out cleanly on import — delete any previously imported "HA Bridge" tab first (including its dashboard items), so the new positions apply and ids do not clash.
+- Flow file: [`ha-bridge-flow.json`](ha-bridge-flow.json), **v1.5.4** (see [`version.json`](version.json) and [`CHANGELOG.md`](CHANGELOG.md)); all node ids prefixed `habridge`, so an import never collides with package ids. Nodes carry editor coordinates, so the tab lays out cleanly on import — delete any previously imported "HA Bridge" tab first (including its dashboard items), so the new positions apply and ids do not clash.
 
 ## Why
 
@@ -16,14 +16,13 @@ HeishaMoNR exposes machine data to MQTT (`panasonic_heat_pump/...`), but keeps i
 
 ## Dashboard tab
 
-In the same layout style as the update tab: two half-width columns (two `ui_group`s of width 6), full-width buttons.
+Since v1.5.4 a single full-width **Status** group (`ui_group` of width 12): `Version` (boot-refreshed, also after a self-update), `Values` (number of published values, full snapshot) and `Last publish` (fast + full timestamps). Fed by the publisher's second output, refreshed every 60 s.
 
-- **Status**: `Version` (boot-refreshed, also after a self-update), `Values` (number of published values, full snapshot) and `Last publish` (fast + full timestamps). Fed by the publisher's second output, refreshed every 60 s.
-- **Update**: [Check for updates] (fetch of `version.json` via the GitHub contents API — single origin, no per-PoP CDN edges (v1.5.0); the result appears as `Bridge update available: vX.Y.Z. Press [Update from GitHub].` or `Up to date (vX.Y.Z).`), the persistent **Update status** field, [Update from GitHub] and, since v1.4.0, [Rollback last update].
+The former **Update** group ([Check for updates], the **Update status** field, [Update from GitHub], [Rollback last update]) was retired in v1.5.4: the Flow manager owns checking and updating - its state-aware bridge row button sends `{ payload: 'update' }` to the same brain, and the FM boot check refreshes the report after every restart. The machinery (check, update, rollback incl. the pre-update snapshot) stays in the flow as machine contract; the retired widget outputs stay present but unwired.
 
-## Self-update ([Update from GitHub])
+## Self-update (driven from the Flow manager)
 
-Check-then-apply in one button, following the update tab's trust model:
+An update press (the Flow manager's bridge row button sends `{ payload: 'update' }`) checks and applies in one go, following the update tab's trust model:
 
 - Pinned URLs only (`raw.githubusercontent.com` or `api.github.com/repos` under `MikeyMan83/HeishamonNR-ha-bridge`); a tampered `flowUrl` outside the repo is refused. Since v1.5.0 `version.json` is fetched via the GitHub contents API (base64 envelope, no cache-buster). The flow file follows `version.json`'s pinned `flowUrl`, which stays on the raw URL by design: pre-1.5.0 brains only accept a raw-pinned `flowUrl`, so the raw form is the one bootstrap every brain generation can use (a live 1.3.3 tab refuses an API-pinned flowUrl — the v1.5.0 post-release fix); the 1.5.0 brain accepts both forms and appends a cache-buster to raw fetches, defeating the raw CDN lag.
 - Download validation: JSON array, every id `habridge.*`-prefixed, unique ids, tab node present, and the version inside the tab info must match `version.json` (wrong file = refused, nothing changes).
@@ -32,7 +31,7 @@ Check-then-apply in one button, following the update tab's trust model:
 - The merge replaces **only** `habridge.*` nodes; personal tabs, the WP update tab and everything else are untouched. If the pinned MQTT broker config id does not exist locally, the bridge nodes are rewritten to the locally most-used broker (broker rescue).
 - Palette pre-flight (v1.4.0, backported from ClimateNR/SomfyNR; scoped in v1.5.2): before the deploy POST, `GET /nodes` verifies the node types of the update's own `habridge.*` nodes are installed; a missing type refuses the update ("nothing was deployed") instead of breaking the tab at restart. `tab`/`group` editor constructs are exempt. Since v1.5.2 the check covers only the nodes this update brings in - the tab updaters' trust model - so pre-existing nodes elsewhere on the instance (already running there, re-deployed unchanged) can no longer block the bridge; the updater works on any instance regardless of pre-existing garbage.
 - Deploys atomically via `POST /flows` with rev conflict detection (409 = a deploy raced you, press again).
-- **Rollback (v1.4.0)**: every update snapshots the pre-update flows first (deep copy, node context — survives deploys, cleared by a Node-RED process restart). [Rollback last update] re-deploys that snapshot, reading the current flows first so the POST carries a fresh rev. After an update the success toast may not appear (the flow replaces itself): the **Version** field booting to the new value is the confirmation.
+- **Rollback (v1.4.0)**: every update snapshots the pre-update flows first (deep copy, node context — survives deploys, cleared by a Node-RED process restart). The rollback re-deploys that snapshot, reading the current flows first so the POST carries a fresh rev. Since v1.5.4 there is no rollback button on the dashboard; the machine stays and can be triggered with an injected `{ payload: 'rollback' }` message. After an update the success toast may not appear (the flow replaces itself): the **Version** field booting to the new value is the confirmation.
 
 ## Not included (by design)
 
@@ -42,20 +41,20 @@ Check-then-apply in one button, following the update tab's trust model:
 
 1. Delete any previously imported "HA Bridge" tab completely first (editor tab + its dashboard items), then Node-RED menu > Import > select `ha-bridge-flow.json` > Import (as a new flow) > Deploy. Both an "HA Bridge" editor tab and an "HA Bridge" dashboard tab appear.
 2. Open the single MQTT out node; if the broker is not pre-filled, select your own broker config.
-3. On the dashboard tab press [Check for updates]; from now on [Update from GitHub] keeps the tab current.
+3. From now on the Flow manager keeps the tab current ([Update] on its bridge row); the dashboard shows status only.
 
 ## Verify after install
 
-- The dashboard `Version` field shows `Running bridge version 1.5.3.` after the boot refresh; the same version is published to HA as sensor `nr.HAB_version`.
+- The dashboard `Version` field shows `Running bridge version 1.5.4.` after the boot refresh; the same version is published to HA as sensor `nr.HAB_version`.
 - `rtc.automation_on_limit` (entity `sensor.heishamon_nr_flow_nr_rtc_automation_on_limit`) should equal your RTC "revert" value. If you see 3.0/1.0, a flow update restored defaults: set them again.
 - `TOP97_Heater_Start_Delta` should read -3 on J-series units with factory element settings.
 
 ## Version
 
-Current: **1.5.3** — see [`version.json`](version.json) and [`CHANGELOG.md`](CHANGELOG.md). The tab node's info field also carries the version. Validated against HeishaMoNR flow **26.5.1 (stable)**; the bridge is expected to survive HeishaMoNR updates as long as the global storage objects keep their names.
+Current: **1.5.4** — see [`version.json`](version.json) and [`CHANGELOG.md`](CHANGELOG.md). The tab node's info field also carries the version. Validated against HeishaMoNR flow **26.5.1 (stable)**; the bridge is expected to survive HeishaMoNR updates as long as the global storage objects keep their names.
 
 ## Notes
 
 - Do not combine with earlier `wp-telemetry.json` versions (different topic prefix, would duplicate entities).
-- Flow tested via `test/harness.js` (56 checks, committed like update-tab's harness): it runs the real flow funcs against a mocked runtime, covering the phased updater state machine incl. 401/token retry, v1 and v2 Admin API shapes, broker rescue, rev conflict, tampered URL and foreign-id refusal, discovery-once, fast/full tick filtering, publish stats, and the exact user-visible sentence templates.
+- Flow tested via `test/harness.js` (116 checks, committed like update-tab's harness): it runs the real flow funcs against a mocked runtime, covering the phased updater state machine incl. 401/token retry, v1 and v2 Admin API shapes, broker rescue, rev conflict, tampered URL and foreign-id refusal, discovery-once, fast/full tick filtering, publish stats, and the exact user-visible sentence templates.
 - HeishaMoNR itself is by [edterbak](https://github.com/edterbak/HeishaMoNR). This bridge: MIT license.

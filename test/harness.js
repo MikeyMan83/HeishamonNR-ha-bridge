@@ -19,8 +19,10 @@ function section(name) { console.log('\n== ' + name + ' =='); }
 
 // Runs a flow function node in a mocked Node-RED function environment.
 // Context (context store) persists per node id across runs; globals live in a file store.
-function makeRunner() {
+function makeRunner(seedFlowFile) {
   const ctxStore = {};   // per-node context
+  const flowFile = seedFlowFile || {}; // v1.5.4: FLOW file context, shared across the nodes of one flow
+  const flowMem = {};               // v1.5.4: FLOW memory context
   const globalFile = {}; // global context, file store
   const globalDefault = {};
   const envVars = {};
@@ -39,16 +41,20 @@ function makeRunner() {
       keys: () => Object.keys(globalDefault)
     };
     const env = { get: (k) => envVars[k] };
-    const fn = new Function('node', 'context', 'global', 'env', 'msg', n.func + '\n');
-    return fn(node, context, global, env, msg);
+    const flow = { // v1.5.4: store-aware flow context (shared across nodes, unlike the private node context)
+      get: (k, store) => (store === 'file' ? flowFile[k] : flowMem[k]),
+      set: (k, v, store) => { if (store === 'file') flowFile[k] = v; else flowMem[k] = v; }
+    };
+    const fn = new Function('node', 'context', 'flow', 'global', 'env', 'msg', n.func + '\n');
+    return fn(node, context, flow, global, env, msg);
   };
-  return { run, globalFile, globalDefault, envVars, ctxStore };
+  return { run, globalFile, globalDefault, envVars, ctxStore, flowFile };
 }
 
 // ---------------- S1: structure, version sync, wording style (update-tab alignment) ----------------
-section('S1 v1.3.2: structure, version sync and update-tab-aligned wording');
+section('S1 v1.5.4: structure, version sync, retired update group');
 {
-  ok(flow.length === 22, 'node count is 22 (21 + the v1.4.0 rollback button)', flow.length);
+  ok(flow.length === 17, 'node count is 17 (v1.5.4: the update group retired)', flow.length);
   ok(flow.every(n => String(n.id).indexOf('habridge.') === 0), 'every id is habridge-prefixed (merge safety)');
   ok(new Set(flow.map(n => n.id)).size === flow.length, 'ids unique');
   ok(flow.find(n => n.id === 'habridge.func').func === require('fs').readFileSync(__dirname + '/../ha_bridge_code.js', 'utf8'), 'publisher func is byte-identical to ha_bridge_code.js');
@@ -56,28 +62,27 @@ section('S1 v1.3.2: structure, version sync and update-tab-aligned wording');
   ok(flowText.endsWith('\n') && !flowText.endsWith('\n\n'), 'exactly one trailing newline');
   const tabNode = flow.find(n => n.type === 'tab');
   const infoM = String(tabNode.info).match(/v(\d+\.\d+\.\d+)/);
-  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.5.3', 'tab info version === version.json === 1.5.3', { info: infoM && infoM[1], vj: vjson.version });
-  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.5.3'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.5.3'") && String(byid['habridge.func'].func).includes("const VERSION = '1.5.3'"), 'all three VERSION consts are 1.5.3');
-  const r = makeRunner();
-  const vb = r.run('habridge.verfn', { payload: 'boot' });
-  ok(Array.isArray(vb) && vb[0].payload === 'Running bridge version ' + vjson.version + '.', 'boot sentence template mirrors the update tab ("Running <thing> version <X>.")');
-  ok(Array.isArray(vb) && vb[1].payload === 'No self-update recorded on this instance yet.', 'boot without a stored outcome shows the neutral status line (v1.5.0)');
-  const rv = makeRunner();
-  rv.ctxStore['habridge.verfn'] = { __file: { lastUpdate: { status: 'ok: running ' + vjson.version, at: '2026-12-10T12:00:00.000Z' } } };
-  const vv = rv.run('habridge.verfn', { payload: 'boot' });
-  ok(vv[1].payload === 'Last update 2026-12-10T12:00:00.000Z: ok: running ' + vjson.version, 'boot restores the persisted outcome into the Update status field (v1.5.0)', vv[1] && vv[1].payload);
-  ok(Number(byid['habridge.http'].timeout) === 60, 'http node carries a 60s timeout (v1.5.0)', byid['habridge.http'].timeout);
+  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.5.4', 'tab info version === version.json === 1.5.4', { info: infoM && infoM[1], vj: vjson.version });
+  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.5.4'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.5.4'") && String(byid['habridge.func'].func).includes("VERSION = '1.5.4'"), 'all three VERSION consts are 1.5.4');
+
+  // v1.5.4: the update group is gone from the dashboard
+  const RETIRED = ['habridge.btn.check', 'habridge.btn.update', 'habridge.btn.rollback', 'habridge.ui.github', 'habridge.dash.g.update'];
+  ok(RETIRED.every(id => !byid[id]), 'v1.5.4: the update group nodes are retired (check/update/rollback buttons, Update status field, group)');
+  ok(flow.filter(n => n.type === 'ui_button').length === 0, 'v1.5.4: zero ui_button nodes on the tab');
+  for (const n of flow) (n.wires || []).forEach(w => w.forEach(t => ok(RETIRED.indexOf(t) === -1, 'v1.5.4: no wire points at a retired node (' + n.id + ' -> ' + t + ')')));
+  const br = byid['habridge.brain'], vf = byid['habridge.verfn'];
+  ok(br.outputs === 3 && Array.isArray(br.wires[2]) && br.wires[2].length === 0, 'v1.5.4: brain out2 (retired Update status) stays present but unwired');
+  ok(vf.outputs === 2 && Array.isArray(vf.wires[1]) && vf.wires[1].length === 0, 'v1.5.4: verfn out1 (retired Update status) stays present but unwired');
+  ok(String(br.func).includes("msg.payload === 'check' || msg.payload === 'update'"), 'v1.5.4: the brain still accepts check and update presses (machine contract; the Flow manager sends { payload: \'update\' })');
+  const fm = makeRunner();
+  const fmRun = fm.run('habridge.brain', { payload: 'update' });
+  ok(fmRun[0] && fmRun[0].url === 'https://api.github.com/repos/MikeyMan83/HeishamonNR-ha-bridge/contents/version.json' && fmRun[0].method === 'GET', 'v1.5.4: an update press (the Flow manager row button) fetches version.json - the FM contract works without the retired button');
   const groups = flow.filter(n => n.type === 'ui_group');
   const gnames = groups.map(g => g.name + ':' + g.order).sort().join('|');
-  ok(groups.length === 2 && gnames === 'Status:1|Update:2', 'two half-width columns: Status and Update (order 1/2)', gnames);
-  ok(groups.every(g => Number(g.width) === 6), 'both groups are 6 units wide (two half-screen columns)', groups.map(g => g.width));
-  const btns = flow.filter(n => n.type === 'ui_button');
-  ok(btns.length === 3 && btns.every(b => b.name === b.label && b.width === 6 && b.height === 1), 'three full-width buttons with name === label', btns.map(b => b.name));
-  ok(btns.every(b => typeof b.tooltip === 'string' && b.tooltip.length > 40), 'all three buttons carry a real tooltip');
-  ok(btns.map(b => b.label).sort().join('|') === 'Check for updates|Rollback last update|Update from GitHub', 'button wording set (v1.4.0: + Rollback last update)', btns.map(b => b.label));
-  const texts = ['habridge.ui.version', 'habridge.ui.val', 'habridge.ui.times', 'habridge.ui.github'].map(id => byid[id]);
-  ok(texts.every(t => t.width === 6 && t.height === 2 && t.layout === 'col-left' && t.format === '{{msg.payload}}'), 'all four status fields share the update-tab widget style (6 units, 2 rows, left-aligned)');
-  ok(byid['habridge.ui.github'].name === 'Update status' && byid['habridge.ui.github'].label === 'Update status', 'the persistent check-result field is labeled "Update status" (not "GitHub")');
+  ok(groups.length === 1 && gnames === 'Status:1', 'v1.5.4: one dashboard group left (Status, order 1)', gnames);
+  ok(Number(groups[0].width) === 12, 'v1.5.4: the Status group goes full width (12 units)');
+  const texts = ['habridge.ui.version', 'habridge.ui.val', 'habridge.ui.times'].map(id => byid[id]);
+  ok(texts.every(t => t.width === 6 && t.height === 2 && t.layout === 'col-left' && t.format === '{{msg.payload}}'), 'the three status fields share the update-tab widget style (6 units, 2 rows, left-aligned)');
   const stale = /GitHub: v|Running: v|\(update!\)|\(up to date\)|HA Bridge: |Published: /;
   const hits = [];
   for (const n of flow) {
@@ -85,7 +90,22 @@ section('S1 v1.3.2: structure, version sync and update-tab-aligned wording');
     if (typeof n.func === 'string') n.func.split('\n').forEach(L => { if (stale.test(L)) hits.push(n.id + '.func: ' + L.trim().slice(0, 80)); });
   }
   ok(hits.length === 0, 'no stale shorthand vocabulary left in user-visible strings or funcs', hits);
-  ok(String(byid['habridge.btn.update'].tooltip).includes('restart'), 'the [Update from GitHub] tooltip warns that the flow restarts');
+  ok(!String(br.func).includes('[Update from GitHub]') && !String(br.func).includes('[Rollback last update]') && !String(br.func).includes('[Check for updates]'), 'v1.5.4: sentence templates no longer name the retired buttons');
+
+  // boot restore (v1.5.4: FLOW-scoped lastUpdate)
+  const r = makeRunner();
+  const vb = r.run('habridge.verfn', { payload: 'boot' });
+  ok(Array.isArray(vb) && vb[0].payload === 'Running bridge version ' + vjson.version + '.', 'boot sentence template mirrors the update tab ("Running <thing> version <X>.")');
+  ok(Array.isArray(vb) && vb[1].payload === 'No self-update recorded on this instance yet.', 'boot without a stored outcome shows the neutral status line (v1.5.0)');
+  const rv = makeRunner();
+  rv.flowFile.lastUpdate = { status: 'ok: running ' + vjson.version, at: '2026-12-10T12:00:00.000Z' };
+  const vv = rv.run('habridge.verfn', { payload: 'boot' });
+  ok(vv[1].payload === 'Last update 2026-12-10T12:00:00.000Z: ok: running ' + vjson.version, 'v1.5.4: boot restores the persisted outcome from the FLOW store (the brain writes there now)', vv[1] && vv[1].payload);
+  const rn = makeRunner();
+  rn.ctxStore['habridge.verfn'] = { __file: { lastUpdate: { status: 'node-scope poison', at: '2026-12-10T12:00:00.000Z' } } };
+  const vn = rn.run('habridge.verfn', { payload: 'boot' });
+  ok(vn[1].payload === 'No self-update recorded on this instance yet.', 'v1.5.4 regression: verfn no longer reads its own (private, always-empty) node context - the pre-1.5.4 dead scope', vn[1] && vn[1].payload);
+  ok(Number(byid['habridge.http'].timeout) === 60, 'http node carries a 60s timeout (v1.5.0)');
 }
 
 // ---------------- S2: publisher (real func, mocked store) ----------------
@@ -144,11 +164,11 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
   const RAWFLOW = 'https://raw.githubusercontent.com/MikeyMan83/HeishamonNR-ha-bridge/main/ha-bridge-flow.json';
   // button -> fetch version.json
   const c = r.run('habridge.brain', { payload: 'check' });
-  ok(c && c[0] && c[0].url === 'https://api.github.com/repos/MikeyMan83/HeishamonNR-ha-bridge/contents/version.json' && c[0].method === 'GET' && c[0].headers['Cache-Control'] === 'no-cache', '[Check for updates] fetches version.json via the GitHub contents API (single origin, v1.5.0)', c && c[0] && c[0].url);
+  ok(c && c[0] && c[0].url === 'https://api.github.com/repos/MikeyMan83/HeishamonNR-ha-bridge/contents/version.json' && c[0].method === 'GET' && c[0].headers['Cache-Control'] === 'no-cache', 'the retired check dispatch still fetches version.json read-only via the GitHub contents API (machine contract; FM does its own checks)', c && c[0] && c[0].url);
   ok(c[1] === null && c[2] === null, 'check phase itself displays nothing yet');
   // newer version found
   const v = r.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.6.0', flowUrl: RAWFLOW } });
-  ok(v[0] === null && v[1] && v[1].payload === 'Bridge update available: 1.6.0. Press [Update from GitHub].' && v[1].topic === 'HA Bridge', 'update available: one sentence on toast AND field, toast titled HA Bridge', v[1] && v[1].payload);
+  ok(v[0] === null && v[1] && v[1].payload === 'Bridge update available: 1.6.0. Install it from the Flow manager tab.' && v[1].topic === 'HA Bridge', 'v1.5.4: update available names the Flow manager, not the retired button (toast titled HA Bridge)', v[1] && v[1].payload);
   ok(v[2] && v[2].payload === v[1].payload && v[2].topic === undefined, 'check result identical on the Update status field (no diverging formats)');
   // up to date via a CHECK press (stays read-only, v1.5.3)
   const c2 = r.run('habridge.brain', { payload: 'check' });
@@ -161,8 +181,9 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
   // error sentence
   const v3 = r.run('habridge.brain', { habPhase: 'ver', statusCode: 404, payload: 'Not Found' });
   ok(v3[0] === null && v3[1] && v3[1].payload === 'Update failed: version.json HTTP 404.' && v3[1].topic === 'HA Bridge error' && v3[2].payload === v3[1].payload, 'fail(): same full sentence on toast and field, error topic', v3[1] && v3[1].payload);
-  const luF = ((r.ctxStore['habridge.brain'] || {}).__file || {}).lastUpdate;
-  ok(luF && String(luF.status).indexOf('failed: version.json HTTP 404') === 0, 'fail() persists the outcome to the file store (v1.5.0)', luF);
+  const luF = r.flowFile.lastUpdate;
+  ok(luF && String(luF.status).indexOf('failed: version.json HTTP 404') === 0, 'fail() persists the outcome to the FLOW file store (v1.5.4 scope fix)', luF);
+  ok(!(((r.ctxStore['habridge.brain'] || {}).__file || {}).lastUpdate), 'v1.5.4 regression: the brain no longer writes lastUpdate to its own node context', r.ctxStore['habridge.brain']);
   // tampered flowUrl
   const v4 = r.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.6.0', flowUrl: 'https://evil.example/x.json' } });
   ok(v4[1] && v4[1].payload.indexOf('Update failed: flowUrl refused') === 0, 'flowUrl outside the repo refused');
@@ -238,16 +259,20 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
   ok(rb3[1] && rb3[1].payload === 'Rollback deployed: the state before the last update is restored. Flows restart now.' && rb3[1].topic === 'HA Bridge',
     'rollback success sentence on the toast', rb3[1] && rb3[1].payload);
   ok(rb3[2] && rb3[2].payload === 'Last update: rolled back.', 'rollback line on the Update status field', rb3[2] && rb3[2].payload);
-  const luR = ((r3.ctxStore['habridge.brain'] || {}).__file || {}).lastUpdate;
-  ok(luR && luR.status === 'rolled back to the pre-update snapshot (ok)', 'rollback success persists to the file store (v1.5.0)', luR);
+  const luR = r3.flowFile.lastUpdate;
+  ok(luR && luR.status === 'rolled back to the pre-update snapshot (ok)', 'rollback success persists to the FLOW file store (v1.5.4 scope fix)', luR);
   const rb4 = r3.run('habridge.brain', { payload: 'rollback' });
   ok(rb4[0] === null && rb4[1] && rb4[1].payload === 'No update snapshot available. Nothing to roll back to.' && rb4[2].payload === rb4[1].payload,
     'rollback after a completed rollback: nothing left to roll back to (snapshot cleared)', rb4[1] && rb4[1].payload);
   const dep = r3.run('habridge.brain', { habPhase: 'deploy', statusCode: 200, payload: {} });
   ok(dep[1] && dep[1].payload === 'Bridge update succeeded: now running 1.6.0. Fields refresh after the restart.' && dep[1].topic === 'HA Bridge', 'deploy success sentence (no arrow shorthand)', dep[1] && dep[1].payload);
   ok(dep[2] && dep[2].payload === 'Last update: 1.6.0 (ok).', 'last-update line on the Update status field', dep[2] && dep[2].payload);
-  const luD = ((r3.ctxStore['habridge.brain'] || {}).__file || {}).lastUpdate;
-  ok(luD && luD.status === 'ok: running 1.6.0', 'deploy success persists ok: running <version> to the file store (v1.5.0)', luD);
+  const luD = r3.flowFile.lastUpdate;
+  ok(luD && luD.status === 'ok: running 1.6.0', 'deploy success persists ok: running <version> to the FLOW file store (v1.5.4 scope fix)', luD);
+  const rHeal = makeRunner(r3.flowFile);
+  rHeal.ctxStore['habridge.verfn'] = {}; // own node context empty - the pre-1.5.4 bug was reading this dead scope
+  const vh = rHeal.run('habridge.verfn', { payload: 'boot' });
+  ok(vh[1].payload === 'Last update ' + luD.at + ': ok: running 1.6.0', 'v1.5.4 cross-node regression: the REAL brain outcome heals at boot via the shared flow store (dead node scope gone)', vh[1] && vh[1].payload);
   const dep2 = makeRunner();
   dep2.run('habridge.brain', { payload: 'update' });
   dep2.run('habridge.brain', { habPhase: 'ver', statusCode: 200, payload: { version: '1.6.0', flowUrl: RAWFLOW } });
@@ -258,7 +283,7 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
   dep2.run('habridge.brain', { habPhase: 'adminflows', statusCode: 200, payload: [] });
   dep2.run('habridge.brain', { habPhase: 'palette', statusCode: 200, payload: PAL });
   const dep3 = dep2.run('habridge.brain', { habPhase: 'deploy', statusCode: 409, payload: {} });
-  ok(dep3[1] && dep3[1].payload === 'Update failed: flows changed meanwhile (rev conflict). Press [Update from GitHub] again.' && dep3[2].payload === dep3[1].payload, 'rev conflict: one sentence with the button name on both surfaces', dep3[1] && dep3[1].payload);
+  ok(dep3[1] && dep3[1].payload === 'Update failed: flows changed meanwhile (rev conflict). Press the bridge row on the Flow manager tab again.' && dep3[2].payload === dep3[1].payload, 'v1.5.4: rev conflict names the Flow manager bridge row (the retired button is gone)', dep3[1] && dep3[1].payload);
 
 
   // v1.5.0: GitHub contents-API fetches (base64 envelope, no cache-buster, UA header)
@@ -392,7 +417,7 @@ section('S5 v1.4.0: palette pre-flight refusal, palette 401 resume, rollback tex
   ok(rc[0] && rc[0].method === 'GET', 'rollback after a completed update has a snapshot and re-reads the flows');
   r9.run('habridge.brain', { habPhase: 'rollbackflows', statusCode: 200, payload: { flows: [], rev: 'r9' } });
   const rc2 = r9.run('habridge.brain', { habPhase: 'rollbackdeploy', statusCode: 409, payload: {} });
-  ok(rc2[1] && rc2[1].payload === 'Rollback failed: flows changed meanwhile (rev conflict). Press [Rollback last update] again.' && rc2[2].payload === rc2[1].payload,
+  ok(rc2[1] && rc2[1].payload === 'Rollback failed: flows changed meanwhile (rev conflict). Try again.' && rc2[2].payload === rc2[1].payload,
     'rollback rev conflict: one sentence on both surfaces', rc2[1] && rc2[1].payload);
   const rc3 = r9.run('habridge.brain', { habPhase: 'rollbackdeploy', statusCode: 500, payload: {} });
   ok(rc3[1] && rc3[1].payload === 'Update failed: rollback deploy HTTP 500.', 'rollback deploy failure sentence', rc3[1] && rc3[1].payload);
