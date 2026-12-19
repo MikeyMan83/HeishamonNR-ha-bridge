@@ -2,7 +2,7 @@
 
 Importable Node-RED tab for [HeishaMoNR](https://github.com/edterbak/HeishaMoNR) that pushes **all flow settings and automation state** to MQTT with Home Assistant auto-discovery, so every internal value becomes a normal HA sensor with history. Since v1.2.0 the tab keeps itself current from this repo, in line with [HeishamonNR-update-tab](https://github.com/MikeyMan83/HeishamonNR-update-tab); since v1.5.4 the dashboard shows status only and updates are driven from the Flow manager tab.
 
-- Flow file: [`ha-bridge-flow.json`](ha-bridge-flow.json), **v1.5.4** (see [`version.json`](version.json) and [`CHANGELOG.md`](CHANGELOG.md)); all node ids prefixed `habridge`, so an import never collides with package ids. Nodes carry editor coordinates, so the tab lays out cleanly on import — delete any previously imported "HA Bridge" tab first (including its dashboard items), so the new positions apply and ids do not clash.
+- Flow file: [`ha-bridge-flow.json`](ha-bridge-flow.json), **v1.5.5** (see [`version.json`](version.json) and [`CHANGELOG.md`](CHANGELOG.md)); all node ids prefixed `habridge`, so an import never collides with package ids. Nodes carry editor coordinates, so the tab lays out cleanly on import — delete any previously imported "HA Bridge" tab first (including its dashboard items), so the new positions apply and ids do not clash.
 
 ## Why
 
@@ -12,7 +12,7 @@ HeishaMoNR exposes machine data to MQTT (`panasonic_heat_pump/...`), but keeps i
 
 - All persisted settings objects, flattened to dotted keys: `F_RTC`, `F_SS`, `F_CCC`, `F_SOLAR`, `F_COOL`, `F_ReducePumpSpeed`, plus `NightReductionRoomSetpoint`, `NightReductionWaterTemp`, `Schedule_conditions` and the full scheduler rows `Schedule_1..10` with per-row `state`, `toggle_item`, `action`, `setpoint`, `target`, `hour`, `minutes`, `day`, `override`, `topic` and `condition` (read from global `file` storage; nothing in Ed's flow is modified, no link-in/link-out wiring needed). Chart caches are skipped; `setpoint`/`target` do not exist in 26.5.1 and are skipped when undefined.
 - Scalar runtime globals, including the heater element readback (`TOP97_Heater_Start_Delta`, `TOP98_Heater_Stop_Delta`, `TOP96_Heater_Delay_Time`, ...), DHW automation/setpoints, quiet/powerful/holiday, sterilization, and the three correction-function switches. Watched scalars that the flow leaves undefined publish as `unset` (on the live authoring system this exposed `Quiet_Mode_Level` etc. as `unset`, the readback side of the quiet-mode issue).
-- MQTT state topics: `heishamon/nr/<key>` (retained). Discovery configs once per key per Node-RED restart, device **HeishaMon NR Flow**. Poll rates: state-like keys every 60 s, full snapshot every 10 min. Discovery configs carry `state_class: measurement` for every measurement key (value-independent since v1.5.1, so a discovery publish racing a flow restart cannot strip it; `nr.HAB_version` excluded) and `device_class`/`unit_of_measurement` where the unit is known (temperature °C, frequency Hz), so HA builds long-term statistics (hourly mean/min/max) for all numeric `nr_*` entities.
+- MQTT state topics: `heishamon/nr/<key>` (retained). Discovery configs once per key per Node-RED restart, device **HeishaMon NR Flow**. Poll rates: state-like keys every 60 s, full snapshot every 10 min. Discovery configs carry `state_class: measurement` for every measurement key (value-independent since v1.5.1, so a discovery publish racing a flow restart cannot strip it; `nr.HAB_version` excluded) and `device_class`/`unit_of_measurement` from an explicit per-key map (since v1.5.5, replacing the v1.3.3 substring heuristics: temperature °C incl. `nr.T_zone_1` and the RTC/CCC/SoftStart curve keys, humidity %, duration s/min, power kW), so HA builds long-term statistics (hourly mean/min/max) for all numeric `nr_*` entities. Epoch keys (`DHW_last_at_*`, `cool.*_timestamp`) and the new heartbeat `nr.HAB_last_publish` are `device_class: timestamp` and publish ISO 8601. Structurally-unset readback slots (scheduler action/day/condition, quiet/holiday/powerful scalars) carry `entity_category: diagnostic` but stay enabled; empty-string globals publish `unset` instead of an empty retained payload (HA rendered those as unknown).
 
 ## Dashboard tab
 
@@ -45,16 +45,16 @@ An update press (the Flow manager's bridge row button sends `{ payload: 'update'
 
 ## Verify after install
 
-- The dashboard `Version` field shows `Running bridge version 1.5.4.` after the boot refresh; the same version is published to HA as sensor `nr.HAB_version`.
+- The dashboard `Version` field shows `Running bridge version 1.5.5.` after the boot refresh; the same version is published to HA as sensor `nr.HAB_version`.
 - `rtc.automation_on_limit` (entity `sensor.heishamon_nr_flow_nr_rtc_automation_on_limit`) should equal your RTC "revert" value. If you see 3.0/1.0, a flow update restored defaults: set them again.
 - `TOP97_Heater_Start_Delta` should read -3 on J-series units with factory element settings.
 
 ## Version
 
-Current: **1.5.4** — see [`version.json`](version.json) and [`CHANGELOG.md`](CHANGELOG.md). The tab node's info field also carries the version. Validated against HeishaMoNR flow **26.5.1 (stable)**; the bridge is expected to survive HeishaMoNR updates as long as the global storage objects keep their names.
+Current: **1.5.5** — see [`version.json`](version.json) and [`CHANGELOG.md`](CHANGELOG.md). The tab node's info field also carries the version. Validated against HeishaMoNR flow **26.5.1 (stable)**; the bridge is expected to survive HeishaMoNR updates as long as the global storage objects keep their names.
 
 ## Notes
 
 - Do not combine with earlier `wp-telemetry.json` versions (different topic prefix, would duplicate entities).
-- Flow tested via `test/harness.js` (116 checks, committed like update-tab's harness): it runs the real flow funcs against a mocked runtime, covering the phased updater state machine incl. 401/token retry, v1 and v2 Admin API shapes, broker rescue, rev conflict, tampered URL and foreign-id refusal, discovery-once, fast/full tick filtering, publish stats, and the exact user-visible sentence templates.
+- Flow tested via `test/harness.js` (136 checks, committed like update-tab's harness): it runs the real flow funcs against a mocked runtime, covering the phased updater state machine incl. 401/token retry, v1 and v2 Admin API shapes, broker rescue, rev conflict, tampered URL and foreign-id refusal, discovery-once, fast/full tick filtering, publish stats, the v1.5.5 per-key discovery metadata, and the exact user-visible sentence templates.
 - HeishaMoNR itself is by [edterbak](https://github.com/edterbak/HeishaMoNR). This bridge: MIT license.

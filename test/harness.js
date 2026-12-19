@@ -52,7 +52,7 @@ function makeRunner(seedFlowFile) {
 }
 
 // ---------------- S1: structure, version sync, wording style (update-tab alignment) ----------------
-section('S1 v1.5.4: structure, version sync, retired update group');
+section('S1 v1.5.5: structure, version sync, retired update group');
 {
   ok(flow.length === 17, 'node count is 17 (v1.5.4: the update group retired)', flow.length);
   ok(flow.every(n => String(n.id).indexOf('habridge.') === 0), 'every id is habridge-prefixed (merge safety)');
@@ -62,8 +62,8 @@ section('S1 v1.5.4: structure, version sync, retired update group');
   ok(flowText.endsWith('\n') && !flowText.endsWith('\n\n'), 'exactly one trailing newline');
   const tabNode = flow.find(n => n.type === 'tab');
   const infoM = String(tabNode.info).match(/v(\d+\.\d+\.\d+)/);
-  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.5.4', 'tab info version === version.json === 1.5.4', { info: infoM && infoM[1], vj: vjson.version });
-  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.5.4'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.5.4'") && String(byid['habridge.func'].func).includes("VERSION = '1.5.4'"), 'all three VERSION consts are 1.5.4');
+  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.5.5', 'tab info version === version.json === 1.5.5', { info: infoM && infoM[1], vj: vjson.version });
+  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.5.5'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.5.5'") && String(byid['habridge.func'].func).includes("VERSION = '1.5.5'"), 'all three VERSION consts are 1.5.5');
 
   // v1.5.4: the update group is gone from the dashboard
   const RETIRED = ['habridge.btn.check', 'habridge.btn.update', 'habridge.btn.rollback', 'habridge.ui.github', 'habridge.dash.g.update'];
@@ -120,13 +120,13 @@ section('S2 publisher: flatten, discovery once, fast filter, unset scalars, stat
   const msgs = out1[0];
   ok(Array.isArray(msgs) && msgs.length > 0, 'publisher returns MQTT messages');
   const configs = msgs.filter(m => String(m.topic).indexOf('/config') !== -1);
-  ok(configs.length === 35, 'configs sent on first run: registered sensors + flattened store leaves + nr.HAB_version (35)', configs.length);
+  ok(configs.length === 36, 'configs sent on first run: registered sensors + flattened store leaves + nr.HAB_version + heartbeat (36)', configs.length);
   const cfgOf = uid => { const c = configs.find(m => m.topic === 'homeassistant/sensor/heishamon_nr/' + uid + '/config'); return c ? JSON.parse(c.payload) : null; };
   ok(!!cfgOf('nr_hab_version') && cfgOf('nr_hab_version').state_topic === 'heishamon/nr/nr.HAB_version' && !('state_class' in cfgOf('nr_hab_version')), 'bridge version published to HA as sensor nr.HAB_version (no state_class - not a measurement)');
   ok(msgs.some(m => m.topic === 'heishamon/nr/nr.HAB_version' && m.payload === vjson.version), 'bridge version state published with the version value');
-  ok(cfgOf('rtc_automation_on_limit') && cfgOf('rtc_automation_on_limit').state_class === 'measurement' && !cfgOf('rtc_automation_on_limit').device_class, 'numeric key: state_class=measurement, no device_class when unit unknown');
+  ok(cfgOf('rtc_automation_on_limit') && cfgOf('rtc_automation_on_limit').state_class === 'measurement' && cfgOf('rtc_automation_on_limit').device_class === 'temperature' && cfgOf('rtc_automation_on_limit').unit_of_measurement === '\u00b0C', 'v1.5.5: rtc automation gate limit is explicitly typed temperature + C (was untyped under the substring heuristics)');
   ok(cfgOf('nr_top97_heater_start_delta') && cfgOf('nr_top97_heater_start_delta').state_class === 'measurement' && cfgOf('nr_top97_heater_start_delta').device_class === 'temperature' && cfgOf('nr_top97_heater_start_delta').unit_of_measurement === '\u00b0C', 'temperature key (Delta): device_class=temperature + unit C + state_class');
-  ok(cfgOf('nr_quiet_mode_level') && cfgOf('nr_quiet_mode_level').state_class === 'measurement' && !('device_class' in cfgOf('nr_quiet_mode_level')), 'v1.5.1: value-independent state_class - unset value still gets state_class=measurement, no device_class');
+  ok(cfgOf('nr_quiet_mode_level') && cfgOf('nr_quiet_mode_level').state_class === 'measurement' && !('device_class' in cfgOf('nr_quiet_mode_level')) && cfgOf('nr_quiet_mode_level').entity_category === 'diagnostic', 'v1.5.1 + v1.5.5: value-independent state_class for the unset value, and the structurally-unset readback scalar is categorized diagnostic (still enabled)');
   const pubFunc = String(byid['habridge.func'].func);
   ok(!pubFunc.includes('isFinite(Number(sv))') && pubFunc.includes("key !== 'nr.HAB_version'") && pubFunc.includes("typeof v !== 'object'"), 'v1.5.1 source: state_class per key (HAB_version + object values excluded), no isFinite value gate');
   const hasRtc = msgs.find(m => m.topic === 'heishamon/nr/rtc.automation_on_limit');
@@ -140,6 +140,53 @@ section('S2 publisher: flatten, discovery once, fast filter, unset scalars, stat
   ok(out2[0].filter(m => String(m.topic).indexOf('/config') !== -1).length === 0, 'discovery configs only once per bridge version (seen map is version-keyed)');
   ok(String(byid['habridge.func'].func).includes("context.get('seen_v' + VERSION)") && String(byid['habridge.func'].func).includes("context.set('seen_v' + VERSION, seen)"), 'seen map is version-keyed (seen_v<VERSION>) so a self-update republishes discovery once');
   ok(out2[1] && out2[1].payload && out2[1].payload.fast && out2[1].payload.fast.n > 0, 'stats output carries the fast tick count');
+  // v1.5.5 heartbeat: discovered + published on the full snapshot, absent on fast ticks
+  ok(!!cfgOf('nr_hab_last_publish') && cfgOf('nr_hab_last_publish').device_class === 'timestamp' && !('state_class' in cfgOf('nr_hab_last_publish')), 'v1.5.5: heartbeat discovered as device_class timestamp, no state_class (HA rejects the combo)');
+  const hb = msgs.find(m => m.topic === 'heishamon/nr/nr.HAB_last_publish');
+  ok(hb && !isNaN(Date.parse(hb.payload)), 'v1.5.5: heartbeat state published as an ISO 8601 timestamp on the full snapshot', hb && hb.payload);
+  ok(!out2[0].some(m => m.topic === 'heishamon/nr/nr.HAB_last_publish'), 'v1.5.5: heartbeat is NOT published on fast ticks (10-min full snapshot cadence)');
+}
+
+// ---------------- S2b: v1.5.5 explicit discovery metadata ----------------
+section('S2b v1.5.5 metadata: per-key typing, ISO timestamps, empty-string fix, diagnostic slots');
+{
+  const r = makeRunner();
+  r.globalFile['F_RTC'] = { automation_on_limit: 1.0, ladder: { z1_t4: -0.1 } };
+  r.globalFile['F_CCC'] = { abc: 1 };
+  r.globalFile['F_COOL'] = { Temperature: 19.7, RelativeHumidity: 50, Temperature_timestamp: 1797661021180, RelativeHumidity_timestamp: 1797661021187 };
+  r.globalFile['F_SS'] = { phase_1_delay_time: 15, correction_value: 0 };
+  r.globalFile['F_SOLAR'] = { threshold: -3.5, delay_after_completion: 10 };
+  r.globalFile['Schedule_1_action'] = '';
+  r.globalFile['Schedule_1_hour'] = 13;
+  r.globalFile['Schedule_1_day'] = { 0: false };
+  r.globalFile['Schedule_conditions'] = { condition_01: { type: '', value: 22, lowerlimit: 0, upperlimit: 40 }, DHW_last_at_60C: 1797160830786 };
+  r.globalFile['T_zone_1'] = 19.69;
+  const out = r.run('habridge.func', { topic: 'full' });
+  const msgs = out[0];
+  const configs = msgs.filter(m => String(m.topic).indexOf('/config') !== -1);
+  ok(configs.length === 52, 'fixture publishes 52 discovery configs (scalars 31 + version + heartbeat + object leaves)', configs.length);
+  const cfgOf = uid => { const c = configs.find(m => m.topic === 'homeassistant/sensor/heishamon_nr/' + uid + '/config'); return c ? JSON.parse(c.payload) : null; };
+  const stOf = key => { const m = msgs.find(x => x.topic === 'heishamon/nr/' + key); return m ? m.payload : null; };
+  // the acceptance keys: explicit typing instead of substring heuristics
+  ok(cfgOf('nr_t_zone_1') && cfgOf('nr_t_zone_1').device_class === 'temperature' && cfgOf('nr_t_zone_1').unit_of_measurement === '\u00b0C' && cfgOf('nr_t_zone_1').state_class === 'measurement', 'nr.T_zone_1: temperature + C + state_class (the v1.5.5 headline fix)');
+  ok(cfgOf('cool_temperature') && cfgOf('cool_temperature').device_class === 'temperature' && cfgOf('cool_relativehumidity') && cfgOf('cool_relativehumidity').device_class === 'humidity' && cfgOf('cool_relativehumidity').unit_of_measurement === '%', 'cool: temperature typed, humidity typed with %');
+  ok(cfgOf('ss_phase_1_delay_time') && cfgOf('ss_phase_1_delay_time').device_class === 'duration' && cfgOf('ss_phase_1_delay_time').unit_of_measurement === 's' && cfgOf('ss_correction_value') && cfgOf('ss_correction_value').device_class === 'temperature', 'ss: delay/duration in s, correction in C');
+  ok(cfgOf('solar_threshold') && cfgOf('solar_threshold').device_class === 'power' && cfgOf('solar_threshold').unit_of_measurement === 'kW' && cfgOf('solar_delay_after_completion') && cfgOf('solar_delay_after_completion').device_class === 'duration' && cfgOf('solar_delay_after_completion').unit_of_measurement === 'min', 'solar: threshold is power kW (Ed: kW export), delay_after_completion is duration min (Ed: * 60 * 1000)');
+  ok(cfgOf('nr_top96_heater_delay_time') && cfgOf('nr_top96_heater_delay_time').device_class === 'duration' && cfgOf('nr_top96_heater_delay_time').unit_of_measurement === 'min', 'TOP96 heater delay: duration min');
+  ok(cfgOf('sched_cond_condition_01_value') && cfgOf('sched_cond_condition_01_value').device_class === 'temperature' && cfgOf('sched_cond_condition_01_lowerlimit') && cfgOf('sched_cond_condition_01_lowerlimit').device_class === 'temperature', 'schedule condition 01 value/limits: temperature');
+  ok(cfgOf('ccc_abc') && !('device_class' in cfgOf('ccc_abc')) && cfgOf('ccc_abc').state_class === 'measurement', 'unknown-semantics keys stay untyped (ccc.abc)');
+  // epoch keys become device_class timestamp with ISO payloads
+  ok(cfgOf('sched_cond_dhw_last_at_60c') && cfgOf('sched_cond_dhw_last_at_60c').device_class === 'timestamp' && !('state_class' in cfgOf('sched_cond_dhw_last_at_60c')), 'DHW_last_at_60C: timestamp, no state_class');
+  ok(cfgOf('cool_temperature_timestamp') && cfgOf('cool_temperature_timestamp').device_class === 'timestamp', 'cool.Temperature_timestamp: retyped from temperature to timestamp');
+  ok(stOf('sched_cond.DHW_last_at_60C') === new Date(1797160830786).toISOString() && stOf('cool.Temperature_timestamp') === new Date(1797661021180).toISOString(), 'epoch-ms payloads published as ISO 8601', { a: stOf('sched_cond.DHW_last_at_60C'), b: stOf('cool.Temperature_timestamp') });
+  // empty-string fix: no empty retained payloads
+  ok(stOf('sched_1_action') === 'unset' && stOf('sched_cond.condition_01.type') === 'unset', 'empty-string globals publish "unset" instead of an empty retained payload (HA rendered those as unknown)');
+  ok(stOf('sched_1_hour') === '13' && stOf('sched_1_day.0') === 'false', 'set scheduler values keep publishing their real value');
+  // diagnostic slots (Michael-approved): categorized, still enabled
+  ok(cfgOf('sched_1_action') && cfgOf('sched_1_action').entity_category === 'diagnostic' && !('entity_category' in cfgOf('sched_1_hour')), 'scheduler action/day/condition slots are diagnostic; hour/minutes/state are not');
+  ok(cfgOf('sched_cond_condition_01_type') && cfgOf('sched_cond_condition_01_type').entity_category === 'diagnostic', 'sched_cond condition types are diagnostic');
+  ok(cfgOf('nr_dhw_sp_high') && cfgOf('nr_dhw_sp_high').entity_category === 'diagnostic' && cfgOf('nr_dhw_sp_high').device_class === 'temperature' && cfgOf('nr_dhw_sp_high').unit_of_measurement === '\u00b0C', 'DHW_SP_HIGH: diagnostic + temperature combine (visible the moment the flow sets it)');
+  ok(!cfgOf('nr_hab_version').entity_category, 'version sensor stays a primary entity');
 }
 
 // ---------------- S3: status view builder ----------------

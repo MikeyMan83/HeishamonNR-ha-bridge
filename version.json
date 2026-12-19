@@ -1,5 +1,5 @@
 {
-  "version": "1.5.4",
+  "version": "1.5.5",
   "flowUrl": "https://raw.githubusercontent.com/MikeyMan83/HeishamonNR-ha-bridge/main/ha-bridge-flow.json",
-  "notes": "v1.5.4: the dashboard update group is retired ([Check for updates], [Update from GitHub], [Rollback last update] and the Update status field) - the Flow manager owns checking and updating (its bridge row button sends { payload: 'update' }); the check, update and rollback machinery stays as machine contract. lastUpdate markers moved from node context to FLOW file context, fixing the dead boot restore (node context is private per node). Same-version update presses are still forced re-installs. See CHANGELOG.md."
+  "notes": "v1.5.5: discovery metadata is an explicit per-key map (replaces the v1.3.3 substring heuristics): ~60 keys gain temperature/humidity/duration/power typing including nr.T_zone_1, the epoch keys (DHW_last_at_60C, DHW_last_at_target_temperature, cool *_timestamp) become device_class timestamp and publish ISO 8601, and solar.threshold is power kW / solar.delay_after_completion duration min. New heartbeat sensor nr.HAB_last_publish (timestamp) ticks on every full snapshot. Structurally-unset readback slots (scheduler action/day/condition + 20 runtime scalars) get entity_category diagnostic, still enabled. Empty-string globals now publish 'unset' instead of an empty retained payload (HA showed those as unknown and they died on HA restarts). No key names or entity ids changed; only discovery fields added and 3 epoch state payloads converted to ISO. See CHANGELOG.md."
 }

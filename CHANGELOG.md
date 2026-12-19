@@ -1,3 +1,24 @@
+## [1.5.5] - 2026-12-19
+
+### Changed
+- Discovery metadata is now an **explicit per-key map** (`DEVMETA` in the publisher), replacing the v1.3.3 substring heuristics. Typing is a static property of the key, never of the current value (the v1.5.1 lesson). This fills ~60 typing gaps found by auditing all 267 live entities on 19 Dec 2026:
+  - `nr.T_zone_1` / `nr.T_zone_2`, the RTC ladder (`rtc.z{1,2}.t{1..6}_correction`, `t7_correction_value`, `t{1..7}_limit`, `rtc.automation_{on,off}_limit`, zonal `setpoint`/`correction_value`), `cool.*` setpoints/dew point/safety margin, `ss.*` correction band keys, `solar.dhw_sp_{high,low}`, `nr.DHW_threshold_{lower,upper}`, `nr.DHW_SP_{HIGH,LOW}`, `nr.Sterilization_Temp`, `nr_room.NORMAL/LOW`, `nr_water.*`, `sched_cond.condition_{01,02,04,05}` value/limits -> temperature + °C. (`condition_03` is a 0-500 slot and stays untyped.)
+  - `cool.RelativeHumidity` -> humidity + %.
+  - `ss.phase_{1,2,3}_delay_time`, `ss.phase_1_duration`, `ss.total_duration`, `ss.QM_duration` -> duration + s; `nr.TOP96_Heater_Delay_Time` and `solar.delay_after_completion` -> duration + min (Ed's flow: `* 60 * 1000`).
+  - `solar.threshold` -> power + kW (Ed's flow: detection_method 'kW', threshold x 1000 against P1 watts; live -3.5 = -3.5 kW export).
+  - No live key carries a frequency, so no Hz entries exist yet; the map just extends.
+- The four epoch-ms keys (`sched_cond.DHW_last_at_60C`, `sched_cond.DHW_last_at_target_temperature`, `cool.Temperature_timestamp`, `cool.RelativeHumidity_timestamp`) are now `device_class: timestamp` (the first two were untyped, the cool pair wrongly temperature) and publish **ISO 8601** instead of raw epoch ms - HA renders this class from ISO only. Timestamp sensors carry no `state_class` (HA rejects the combination).
+- **Heartbeat**: new key `nr.HAB_last_publish` (sensor `nr_nr_hab_last_publish`, device_class timestamp, ISO) set on every full snapshot (10 min), so a silent bridge is alertable in HA. Fast ticks never publish it.
+- **Diagnostic category** (Michael-approved, 19 Dec 2026) for the structurally-unset readback slots, still **enabled**: the 20 runtime scalars that read unset (`Quiet*`, `Previous_Quiet_Mode_Level`, `PowerfulMode`, `HolidayMode`, `DHW_SP_HIGH/LOW`, `DHW_automation_delay`, `Sterilization_Temp`, `SetForceSterilization`, `SolarFunction_active`, `Correction_1/2_*_on_off`, `F_stored_next_operating_mode`, `pump.ActiveMode`, `rtc.automation_target_zone`, `solar.P1_type`, `solar.detection_method`, `cool.override_safety`) plus all `sched_N_action`, `sched_N_day.*`, `sched_N_condition.*` and `sched_cond.condition_0N.type` keys. A value surfaces the moment the flow sets one.
+- **Empty-string fix**: globals Ed's flow sets to `''` used to be published as empty retained MQTT payloads, which HA renders as `unknown` (and which reset on every HA restart). Empty payloads now publish `unset` - the intended readback signal.
+
+### Compatibility
+- No key names, topics, or unique ids changed: existing entities and their statistics stay. Only discovery fields were added, except the 4 epoch keys whose state payload format changed to ISO (their number history was not graphable anyway) and the 92 empty-string keys whose state changes `unknown` -> `unset`.
+- A version bump re-keys the seen map, so every discovery config republishes exactly once after rollout - expected. Keys that gain a unit may trigger HA's one-time unit-change handling; answer **No** to any delete-statistics prompt.
+
+### Verified
+- harness 116 -> 136 checks: version-sync pins to 1.5.5, publisher config count 35 -> 36 (heartbeat), a new S2b section pinning the explicit map per family (T_zone_1, RTC ladder, cool humidity, ss durations, solar kW/min, condition gates, untyped ccc.abc), ISO payload conversion, the empty-string fix, diagnostic slots (incl. `DHW_SP_HIGH` = diagnostic + temperature combined), and heartbeat-on-full-only.
+
 ## [1.5.4] - 2026-12-15
 
 ### Removed

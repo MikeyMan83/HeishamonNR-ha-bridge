@@ -1,4 +1,4 @@
-// HA BRIDGE publisher for HeishaMoNR (v1.3.3) - separate tab, does not touch Ed's logic.
+// HA BRIDGE publisher for HeishaMoNR (v1.5.5) - separate tab, does not touch Ed's logic.
 // Reads the flow's own settings objects (global, file storage) and publishes
 // every value to MQTT, plus HA MQTT discovery configs once per key per bridge version
 // (version-keyed seen map: a self-update keeps node context, so each release republishes once).
@@ -7,7 +7,7 @@
 
 const STATE_BASE = 'heishamon/nr';      // state topics: heishamon/nr/<key>
 const DISC_BASE  = 'homeassistant/sensor/heishamon_nr'; // discovery topics
-const VERSION = '1.5.4';
+const VERSION = '1.5.5';
 
 // Objects the flow persists (name = MQTT/HA prefix)
 const OBJECTS = {
@@ -34,15 +34,94 @@ for (let i = 1; i <= 10; i++) {
 // \"fast\" poll (60 s): keys that look like live state / triggers / limits
 const FAST = /state|power|setpoint|active|on_off|limit/i;
 
-// device_class + unit only for keys whose unit is known (HA rejects incompatible
-// combos, which would break discovery) - temperature setpoints/curves/deltas, Hz.
-// All other keys get state_class only when the value is numeric (see below).
-function DEVCLASS (key) {
-    if (/(^|\.)(ot[0-9]+|wt[0-9]+|setpoint|sp_direct_virt|sp_high|sp_low)$/i.test(key)) return ['temperature', '\u00b0C'];
-    if (/temp|delta/i.test(key)) return ['temperature', '\u00b0C'];
-    if (/hz$/i.test(key)) return ['frequency', 'Hz'];
-    return null;
+// v1.5.5: explicit per-key discovery metadata [device_class, unit_of_measurement],
+// replacing the v1.3.3 substring heuristics: nr.T_zone_1 and ~60 other keys had no
+// class/unit at all, and the epoch keys (*_timestamp, DHW_last_at_*) were mistyped.
+// Typing is a static property of the KEY, never of the current value (v1.5.1 lesson:
+// value-dependent discovery fields race the deploy restart). Zonal families (rtc/ccc
+// curve points) are expanded by fixed loops below - still one explicit entry per key.
+const TEMP = ['temperature', '\u00b0C'];
+const DEVMETA = {
+    // live temperatures
+    'nr.T_zone_1': TEMP, 'nr.T_zone_2': TEMP,
+    'nr.TOP97_Heater_Start_Delta': TEMP, 'nr.TOP98_Heater_Stop_Delta': TEMP,
+    'nr.DHW_threshold_lower': TEMP, 'nr.DHW_threshold_upper': TEMP,
+    'nr.DHW_SP_HIGH': TEMP, 'nr.DHW_SP_LOW': TEMP,        // set only once DHW automation configures them
+    'nr.Sterilization_Temp': TEMP,                       // idem: empty until the flow sets it
+    'nr_room.NORMAL': TEMP, 'nr_room.LOW': TEMP,
+    'nr_water.current_value': TEMP, 'nr_water.correction': TEMP,
+    // eco/cooling (F_COOL)
+    'cool.Temperature': TEMP,
+    'cool.setpoint_requested': TEMP,
+    'cool.manual_setpoint_lower_limit': TEMP,
+    'cool.calculated_setpoint_lower_limit': TEMP,
+    'cool.calculated_dew_point': TEMP,
+    'cool.safety_margin': TEMP,
+    'cool.RelativeHumidity': ['humidity', '%'],
+    // SoftStart (F_SS): corrections in degrees C, delays/durations in seconds
+    'ss.correction_value': TEMP, 'ss.correction_bandwidth': TEMP,
+    'ss.upperlimit_correction': TEMP, 'ss.lowerlimit_correction': TEMP,
+    'ss.phase_1_max_dT': TEMP,
+    'ss.phase_1_delay_time': ['duration', 's'], 'ss.phase_2_delay_time': ['duration', 's'],
+    'ss.phase_3_delay_time': ['duration', 's'], 'ss.phase_1_duration': ['duration', 's'],
+    'ss.total_duration': ['duration', 's'], 'ss.QM_duration': ['duration', 's'],
+    // heater delay (factory unit is minutes), solar (Ed's flow: threshold is kW export, delay is minutes)
+    'nr.TOP96_Heater_Delay_Time': ['duration', 'min'],
+    'solar.delay_after_completion': ['duration', 'min'],
+    'solar.threshold': ['power', 'kW'],
+    'solar.dhw_sp_high': TEMP, 'solar.dhw_sp_low': TEMP,
+    // timestamp keys: epoch-ms values, converted to ISO 8601 below (HA renders this class from ISO)
+    'sched_cond.DHW_last_at_60C': ['timestamp'],
+    'sched_cond.DHW_last_at_target_temperature': ['timestamp'],
+    'cool.Temperature_timestamp': ['timestamp'],
+    'cool.RelativeHumidity_timestamp': ['timestamp'],
+    'nr.HAB_last_publish': ['timestamp']                  // v1.5.5 heartbeat (full snapshots only)
+};
+// RTC (F_RTC): zonal setpoint + curve corrections/limits + automation gate limits, all degrees C
+for (const z of [1, 2]) {
+    DEVMETA['rtc.z' + z + '.setpoint'] = TEMP;
+    DEVMETA['rtc.z' + z + '.correction_value'] = TEMP;
+    for (let t = 1; t <= 6; t++) DEVMETA['rtc.z' + z + '.t' + t + '_correction'] = TEMP;
+    DEVMETA['rtc.z' + z + '.t7_correction_value'] = TEMP;
+    for (let t = 1; t <= 7; t++) DEVMETA['rtc.z' + z + '.t' + t + '_limit'] = TEMP;
 }
+DEVMETA['rtc.automation_on_limit'] = TEMP;
+DEVMETA['rtc.automation_off_limit'] = TEMP;
+// CCC (F_CCC): outdoor/water curve points and setpoints, all degrees C
+for (const z of [1, 2]) {
+    DEVMETA['ccc.z' + z + '.setpoint'] = TEMP;
+    DEVMETA['ccc.z' + z + '.SP_DIRECT_virt'] = TEMP;
+    for (let t = 1; t <= 4; t++) {
+        DEVMETA['ccc.z' + z + '.ot' + t] = TEMP;
+        DEVMETA['ccc.z' + z + '.wt' + t] = TEMP;
+    }
+}
+// schedule conditions (Schedule_conditions): room/outdoor temperature gates;
+// condition_03 (range 0-500, live 300) is a different quantity and stays untyped
+for (const c of [1, 2, 4, 5]) {
+    DEVMETA['sched_cond.condition_0' + c + '.value'] = TEMP;
+    DEVMETA['sched_cond.condition_0' + c + '.lowerlimit'] = TEMP;
+    DEVMETA['sched_cond.condition_0' + c + '.upperlimit'] = TEMP;
+}
+
+// v1.5.5: config/readback slots that are structurally unset (verified 19 Dec 2026, Michael-approved):
+// categorized as diagnostic but left ENABLED, so a value surfaces the moment the flow sets one.
+const DIAGNOSTIC = new Set([
+    'cool.override_safety', 'pump.ActiveMode', 'rtc.automation_target_zone',
+    'solar.P1_type', 'solar.detection_method',
+    'nr.Correction_1_RTC_on_off', 'nr.Correction_2_softstart_on_off',
+    'nr.DHW_automation_delay', 'nr.DHW_SP_HIGH', 'nr.DHW_SP_LOW',
+    'nr.F_stored_next_operating_mode', 'nr.HolidayMode', 'nr.PowerfulMode',
+    'nr.Previous_Quiet_Mode_Level', 'nr.Quiet_Mode_Level', 'nr.Quietmode_on_off',
+    'nr.Quietmode_time', 'nr.SetForceSterilization', 'nr.SolarFunction_active',
+    'nr.Sterilization_Temp'
+]);
+for (let i = 1; i <= 10; i++) {
+    DIAGNOSTIC.add('sched_' + i + '_action');
+    for (let d = 0; d <= 7; d++) DIAGNOSTIC.add('sched_' + i + '_day.' + d);
+    for (let c = 0; c <= 9; c++) DIAGNOSTIC.add('sched_' + i + '_condition.' + c);
+}
+for (let c = 1; c <= 9; c++) DIAGNOSTIC.add('sched_cond.condition_0' + c + '.type');
 
 const fast = (msg.topic === 'fast');
 
@@ -61,7 +140,7 @@ const flat = {};
 const SCALARS = [
     'TOP97_Heater_Start_Delta',      // J-series: factory -3 (readback = proof)
     'TOP98_Heater_Stop_Delta',       // factory -1
-    'TOP96_Heater_Delay_Time',       // factory 30 min
+    'TOP96_Heater_Delay_Time',      // factory 30 min
     'TOP94_Zones_State',
     'TOP99_Buffer_Installed',
     'T_zone_1', 'T_zone_2',
@@ -79,7 +158,9 @@ const SCALARS = [
 ];
 for (const s of SCALARS) {
     const v = (global.get(s, 'file') !== undefined) ? global.get(s, 'file') : global.get(s);
-    flat['nr.' + s] = (v === undefined || v === null) ? 'unset' : v;
+    // v1.5.5: empty string is Ed's "never set" marker too - publish 'unset' instead of an
+    // empty retained payload (those rendered as HA 'unknown' and died on every HA restart).
+    flat['nr.' + s] = (v === undefined || v === null || v === '') ? 'unset' : v;
 }
 
 for (const [prefix, varName] of Object.entries(OBJECTS)) {
@@ -91,6 +172,8 @@ for (const [prefix, varName] of Object.entries(OBJECTS)) {
 
 // bridge version visible in HA as sensor nr.HAB_version (no state_class: not a measurement)
 flat['nr.HAB_version'] = VERSION;
+// v1.5.5 heartbeat: last full-publish time, so a silent bridge is alertable in HA
+if (!fast) flat['nr.HAB_last_publish'] = Date.now();
 
 // ---------- publish ----------
 // discovery config once per key per bridge VERSION - node context survives deploys
@@ -104,7 +187,11 @@ for (const key of Object.keys(flat)) {
     if (fast && !FAST.test(key)) continue;   // fast tick only publishes state-like keys
 
     const topic = STATE_BASE + '/' + key;
-    const payload = typeof v === 'object' ? JSON.stringify(v) : String(v);
+    const meta = DEVMETA[key];
+    let payload = typeof v === 'object' ? JSON.stringify(v) : String(v);
+    // v1.5.5: HA renders device_class timestamp from ISO 8601, not epoch ms
+    if (meta && meta[0] === 'timestamp' && typeof v === 'number') payload = new Date(v).toISOString();
+    if (payload === '') payload = 'unset';   // v1.5.5: no empty retained payloads
 
     // discovery config once per key per bridge version
     if (!seen[key]) {
@@ -124,9 +211,14 @@ for (const key of Object.keys(flat)) {
         // v1.5.1: state_class is a property of the sensor, not of the instantaneous value.
         // A discovery publish that races a flow restart (value still 'unset') used to strip
         // state_class permanently (the seen map blocks republish), orphaning HA statistics.
-        if (key !== 'nr.HAB_version' && typeof v !== 'object') cfg.state_class = 'measurement';
-        const dc = DEVCLASS(key);
-        if (dc) { cfg.device_class = dc[0]; cfg.unit_of_measurement = dc[1]; }
+        // v1.5.5: timestamp-class sensors take no state_class (HA rejects the combination).
+        if (key !== 'nr.HAB_version' && typeof v !== 'object' && !(meta && meta[0] === 'timestamp')) cfg.state_class = 'measurement';
+        if (meta) {
+            cfg.device_class = meta[0];
+            if (meta[1]) cfg.unit_of_measurement = meta[1];
+        }
+        // v1.5.5: Michael-approved treatment for the structurally-unset readback slots
+        if (DIAGNOSTIC.has(key)) cfg.entity_category = 'diagnostic';
         msgs.push({
             topic: DISC_BASE + '/' + uid + '/config',
             payload: JSON.stringify(cfg),
