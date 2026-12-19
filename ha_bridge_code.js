@@ -1,4 +1,4 @@
-// HA BRIDGE publisher for HeishaMoNR (v1.5.5) - separate tab, does not touch Ed's logic.
+// HA BRIDGE publisher for HeishaMoNR (v1.5.6) - separate tab, does not touch ed's logic.
 // Reads the flow's own settings objects (global, file storage) and publishes
 // every value to MQTT, plus HA MQTT discovery configs once per key per bridge version
 // (version-keyed seen map: a self-update keeps node context, so each release republishes once).
@@ -7,7 +7,7 @@
 
 const STATE_BASE = 'heishamon/nr';      // state topics: heishamon/nr/<key>
 const DISC_BASE  = 'homeassistant/sensor/heishamon_nr'; // discovery topics
-const VERSION = '1.5.5';
+const VERSION = '1.5.6';
 
 // Objects the flow persists (name = MQTT/HA prefix)
 const OBJECTS = {
@@ -65,7 +65,7 @@ const DEVMETA = {
     'ss.phase_1_delay_time': ['duration', 's'], 'ss.phase_2_delay_time': ['duration', 's'],
     'ss.phase_3_delay_time': ['duration', 's'], 'ss.phase_1_duration': ['duration', 's'],
     'ss.total_duration': ['duration', 's'], 'ss.QM_duration': ['duration', 's'],
-    // heater delay (factory unit is minutes), solar (Ed's flow: threshold is kW export, delay is minutes)
+    // heater delay (factory unit is minutes), solar (ed's flow: threshold is kW export, delay is minutes)
     'nr.TOP96_Heater_Delay_Time': ['duration', 'min'],
     'solar.delay_after_completion': ['duration', 'min'],
     'solar.threshold': ['power', 'kW'],
@@ -175,9 +175,21 @@ flat['nr.HAB_version'] = VERSION;
 // v1.5.5 heartbeat: last full-publish time, so a silent bridge is alertable in HA
 if (!fast) flat['nr.HAB_last_publish'] = Date.now();
 
+// v1.5.6: HA accepts a state on a measurement sensor only if float(payload) parses.
+// Everything else ('unset', 'HEAT', 'Sunday', 'on'/'off') must publish as a plain sensor,
+// otherwise HA rejects every state AND silently aborts the discovery config commit while
+// the entity's cached payload is such a string (the v1.5.5 rollout failure mode).
+function isNumericPayload(s) {
+    if (typeof s !== 'string' || s === '' || s === 'unset') return false;
+    const n = parseFloat(s);
+    return !isNaN(n) && isFinite(n);
+}
+
 // ---------- publish ----------
 // discovery config once per key per bridge VERSION - node context survives deploys
 // (keyed by node id), so a plain 'seen' would block republish after a self-update.
+// v1.5.6: the map stores the last-applied state_class decision per key ('measurement'
+// or 'plain'), so a config also republishes exactly once on a numeric/string transition.
 const seen = context.get('seen_v' + VERSION) || {};
 const msgs = [];
 
@@ -193,9 +205,14 @@ for (const key of Object.keys(flat)) {
     if (meta && meta[0] === 'timestamp' && typeof v === 'number') payload = new Date(v).toISOString();
     if (payload === '') payload = 'unset';   // v1.5.5: no empty retained payloads
 
-    // discovery config once per key per bridge version
-    if (!seen[key]) {
-        seen[key] = true;
+    // v1.5.6 sticky state_class: 'measurement' only while the payload is numeric. A key
+    // that is momentarily 'unset'/string at deploy publishes without state_class and regains
+    // it on the first numeric value - no permanent strip (v1.5.1), no rejected states (v1.5.5).
+    const wantSc = (key !== 'nr.HAB_version' && typeof v !== 'object' && !(meta && meta[0] === 'timestamp') && isNumericPayload(payload)) ? 'measurement' : null;
+
+    // discovery config: once per key per bridge version, plus once per state_class transition
+    if (seen[key] !== (wantSc || 'plain')) {
+        seen[key] = wantSc || 'plain';
         const uid = key.toLowerCase().replace(/[^a-z0-9]+/g, '_');
         const cfg = {
             name: 'NR ' + key,
@@ -208,11 +225,9 @@ for (const key of Object.keys(flat)) {
                 manufacturer: 'HeishaMoNR bridge'
             }
         };
-        // v1.5.1: state_class is a property of the sensor, not of the instantaneous value.
-        // A discovery publish that races a flow restart (value still 'unset') used to strip
-        // state_class permanently (the seen map blocks republish), orphaning HA statistics.
-        // v1.5.5: timestamp-class sensors take no state_class (HA rejects the combination).
-        if (key !== 'nr.HAB_version' && typeof v !== 'object' && !(meta && meta[0] === 'timestamp')) cfg.state_class = 'measurement';
+        // v1.5.6: state_class only for numeric payloads (wantSc above). Timestamp-class
+        // sensors and nr.HAB_version never carry one (HA rejects the combination).
+        if (wantSc) cfg.state_class = 'measurement';
         if (meta) {
             cfg.device_class = meta[0];
             if (meta[1]) cfg.unit_of_measurement = meta[1];

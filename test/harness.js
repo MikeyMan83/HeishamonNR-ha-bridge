@@ -52,7 +52,7 @@ function makeRunner(seedFlowFile) {
 }
 
 // ---------------- S1: structure, version sync, wording style (update-tab alignment) ----------------
-section('S1 v1.5.5: structure, version sync, retired update group');
+section('S1 v1.5.6: structure, version sync, retired update group');
 {
   ok(flow.length === 17, 'node count is 17 (v1.5.4: the update group retired)', flow.length);
   ok(flow.every(n => String(n.id).indexOf('habridge.') === 0), 'every id is habridge-prefixed (merge safety)');
@@ -62,8 +62,8 @@ section('S1 v1.5.5: structure, version sync, retired update group');
   ok(flowText.endsWith('\n') && !flowText.endsWith('\n\n'), 'exactly one trailing newline');
   const tabNode = flow.find(n => n.type === 'tab');
   const infoM = String(tabNode.info).match(/v(\d+\.\d+\.\d+)/);
-  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.5.5', 'tab info version === version.json === 1.5.5', { info: infoM && infoM[1], vj: vjson.version });
-  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.5.5'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.5.5'") && String(byid['habridge.func'].func).includes("VERSION = '1.5.5'"), 'all three VERSION consts are 1.5.5');
+  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.5.6', 'tab info version === version.json === 1.5.6', { info: infoM && infoM[1], vj: vjson.version });
+  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.5.6'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.5.6'") && String(byid['habridge.func'].func).includes("VERSION = '1.5.6'"), 'all three VERSION consts are 1.5.6');
 
   // v1.5.4: the update group is gone from the dashboard
   const RETIRED = ['habridge.btn.check', 'habridge.btn.update', 'habridge.btn.rollback', 'habridge.ui.github', 'habridge.dash.g.update'];
@@ -126,9 +126,9 @@ section('S2 publisher: flatten, discovery once, fast filter, unset scalars, stat
   ok(msgs.some(m => m.topic === 'heishamon/nr/nr.HAB_version' && m.payload === vjson.version), 'bridge version state published with the version value');
   ok(cfgOf('rtc_automation_on_limit') && cfgOf('rtc_automation_on_limit').state_class === 'measurement' && cfgOf('rtc_automation_on_limit').device_class === 'temperature' && cfgOf('rtc_automation_on_limit').unit_of_measurement === '\u00b0C', 'v1.5.5: rtc automation gate limit is explicitly typed temperature + C (was untyped under the substring heuristics)');
   ok(cfgOf('nr_top97_heater_start_delta') && cfgOf('nr_top97_heater_start_delta').state_class === 'measurement' && cfgOf('nr_top97_heater_start_delta').device_class === 'temperature' && cfgOf('nr_top97_heater_start_delta').unit_of_measurement === '\u00b0C', 'temperature key (Delta): device_class=temperature + unit C + state_class');
-  ok(cfgOf('nr_quiet_mode_level') && cfgOf('nr_quiet_mode_level').state_class === 'measurement' && !('device_class' in cfgOf('nr_quiet_mode_level')) && cfgOf('nr_quiet_mode_level').entity_category === 'diagnostic', 'v1.5.1 + v1.5.5: value-independent state_class for the unset value, and the structurally-unset readback scalar is categorized diagnostic (still enabled)');
+  ok(cfgOf('nr_quiet_mode_level') && !('state_class' in cfgOf('nr_quiet_mode_level')) && !('device_class' in cfgOf('nr_quiet_mode_level')) && cfgOf('nr_quiet_mode_level').entity_category === 'diagnostic', 'v1.5.6: an unset scalar publishes a PLAIN sensor (no state_class) with the diagnostic category - HA no longer rejects the state nor aborts the config commit');
   const pubFunc = String(byid['habridge.func'].func);
-  ok(!pubFunc.includes('isFinite(Number(sv))') && pubFunc.includes("key !== 'nr.HAB_version'") && pubFunc.includes("typeof v !== 'object'"), 'v1.5.1 source: state_class per key (HAB_version + object values excluded), no isFinite value gate');
+  ok(pubFunc.includes('isNumericPayload') && pubFunc.includes("key !== 'nr.HAB_version'") && pubFunc.includes("typeof v !== 'object'"), 'v1.5.6 source: state_class decided per key by isNumericPayload (HAB_version + object values excluded)');
   const hasRtc = msgs.find(m => m.topic === 'heishamon/nr/rtc.automation_on_limit');
   ok(hasRtc && hasRtc.payload === '1' || (hasRtc && hasRtc.payload === '1.0'), 'nested object flattened to dotted key', hasRtc && hasRtc.payload);
   ok(msgs.some(m => m.topic === 'heishamon/nr/ccc.abc' && m.payload === '1'), 'F_CCC published');
@@ -187,6 +187,53 @@ section('S2b v1.5.5 metadata: per-key typing, ISO timestamps, empty-string fix, 
   ok(cfgOf('sched_cond_condition_01_type') && cfgOf('sched_cond_condition_01_type').entity_category === 'diagnostic', 'sched_cond condition types are diagnostic');
   ok(cfgOf('nr_dhw_sp_high') && cfgOf('nr_dhw_sp_high').entity_category === 'diagnostic' && cfgOf('nr_dhw_sp_high').device_class === 'temperature' && cfgOf('nr_dhw_sp_high').unit_of_measurement === '\u00b0C', 'DHW_SP_HIGH: diagnostic + temperature combine (visible the moment the flow sets it)');
   ok(!cfgOf('nr_hab_version').entity_category, 'version sensor stays a primary entity');
+}
+
+// ---------------- S2c: v1.5.6 sticky state_class ----------------
+section('S2c v1.5.6 sticky state_class: string states publish plain, numeric regains measurement');
+{
+  const cfgs = out => out[0].filter(m => String(m.topic).indexOf('/config') !== -1);
+  const cfgIn = (configs, uid) => { const c = configs.find(m => m.topic === 'homeassistant/sensor/heishamon_nr/' + uid + '/config'); return c ? JSON.parse(c.payload) : null; };
+  // deploy-time state = the v1.5.5 rollout failure mode: string payloads cached everywhere
+  const r = makeRunner();
+  r.globalFile['F_RTC'] = { automation_on_limit: 1.0 };
+  r.globalFile['F_COOL'] = { Temperature: 19.7 };
+  r.globalFile['F_ReducePumpSpeed'] = { ActiveMode: 'HEAT' };
+  r.globalFile['F_SS'] = { correction_bandwidth: '' };
+  r.globalFile['T_zone_1'] = 'unset';
+  const out1 = r.run('habridge.func', { topic: 'full' });
+  const c1 = cfgs(out1);
+  const t1 = cfgIn(c1, 'nr_t_zone_1');
+  ok(t1 && !('state_class' in t1) && t1.device_class === 'temperature' && t1.unit_of_measurement === '\u00b0C', 'v1.5.6: a string-valued key publishes a PLAIN config (device_class/unit kept) - the config commit no longer aborts', t1);
+  const st1 = out1[0].find(m => m.topic === 'heishamon/nr/nr.T_zone_1');
+  ok(st1 && st1.payload === 'unset', 'the string state itself still publishes (HA only rejects it on measurement sensors)');
+  const p1 = cfgIn(c1, 'pump_activemode');
+  ok(p1 && !('state_class' in p1) && !('device_class' in p1) && p1.entity_category === 'diagnostic', 'enum state (HEAT): plain + diagnostic, untyped');
+  const cb1 = cfgIn(c1, 'ss_correction_bandwidth');
+  ok(cb1 && !('state_class' in cb1) && cb1.device_class === 'temperature' && cb1.unit_of_measurement === '\u00b0C', 'empty-string correction_bandwidth: plain config, still typed temperature (renders fine as a plain sensor)');
+  const co1 = cfgIn(c1, 'cool_temperature');
+  ok(co1 && co1.state_class === 'measurement' && co1.device_class === 'temperature', 'numeric keys keep state_class measurement in the very same run');
+  // steady state: nothing republished
+  const out2 = r.run('habridge.func', { topic: 'full' });
+  ok(cfgs(out2).length === 0, 'steady state: no config republish (the seen map stores the decision, not just a flag)', cfgs(out2).map(m => m.topic));
+  // the real value arrives: exactly one config, regaining measurement
+  r.globalFile['T_zone_1'] = 19.69;
+  const out3 = r.run('habridge.func', { topic: 'full' });
+  const c3 = cfgs(out3);
+  ok(c3.length === 1, 'numeric transition republishes exactly one config', c3.map(m => m.topic));
+  const t3 = cfgIn(c3, 'nr_t_zone_1');
+  ok(t3 && t3.state_class === 'measurement' && t3.device_class === 'temperature' && t3.unit_of_measurement === '\u00b0C', 'the key regains state_class measurement on its first numeric value (no permanent v1.5.1 strip)', t3);
+  const out4 = r.run('habridge.func', { topic: 'full' });
+  ok(cfgs(out4).length === 0, 'steady state again after the transition');
+  // back to a string: exactly one config, returning to plain
+  r.globalFile['T_zone_1'] = '';
+  const out5 = r.run('habridge.func', { topic: 'full' });
+  const c5 = cfgs(out5);
+  ok(c5.length === 1, 'string transition republishes exactly one config', c5.map(m => m.topic));
+  const t5 = cfgIn(c5, 'nr_t_zone_1');
+  ok(t5 && !('state_class' in t5) && t5.device_class === 'temperature', 'the key returns to a plain sensor when the value becomes a string again', t5);
+  const st5 = out5[0].find(m => m.topic === 'heishamon/nr/nr.T_zone_1');
+  ok(st5 && st5.payload === 'unset', 'empty-string global publishes unset again (state round trip intact)');
 }
 
 // ---------------- S3: status view builder ----------------

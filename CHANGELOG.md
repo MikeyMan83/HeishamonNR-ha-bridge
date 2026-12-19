@@ -1,3 +1,16 @@
+## [1.5.6] - 2026-12-19
+
+### Fixed
+- **The v1.5.5 rollout failure on string-valued states** (~92 entities stayed `unknown`; their v1.5.5 configs never applied). Root cause, verified on the live system (HA 2026.12.2): HA rejects a state update on a `state_class: measurement` sensor when the payload is not float-parseable (ValueError, state discarded), and it silently **aborts the discovery-config commit** for an entity whose cached payload is such a string - so v1.5.5's `measurement` blanket combined with `'unset'`/`'HEAT'`/`'Sunday'` payloads left those entities un-reconfigured, while all 100 numeric DEVMETA keys applied fine. The bridge itself was healthy throughout (heartbeat every 10 min), and hand-repair from HA was impossible (the HA MQTT user cannot publish to the broker), so the fix rides this bridge release.
+- **Sticky state_class** replaces the value-independent blanket: a key carries `state_class: measurement` only while its payload is numeric (`isNumericPayload`); every other state - `'unset'`, `pump.ActiveMode 'HEAT'`, scheduler `day` names, `on`/`off` - publishes as a **plain sensor** (no `state_class`), keeping `device_class`/`unit_of_measurement` (a plain `'unset'` sensor with °C renders fine) and the diagnostic category. The version-keyed seen map now stores the per-key decision (`'measurement'`/`'plain'`): a config republishes once per bridge version **plus exactly once on a numeric <-> string transition**. A key that is `'unset'` at deploy therefore self-heals to a measurement sensor on its first real value - the v1.5.1 "value-dependent discovery strips state_class" race cannot recur, and the v1.5.5 rejected-state / aborted-commit modes are gone.
+
+### Compatibility
+- No key names, topics, unique ids, units or device classes changed. Entities that were already numeric measurements are untouched; the ~92 string-valued entities now receive their configs and flip from `unknown` to `unset`/`HEAT`/`Sunday` etc. with the diagnostic category applied.
+- Long-term statistics exist only while a key carries `state_class: measurement`, so the transition republish stops statistics for string-valued keys (expected - they never held usable numbers) and they resume automatically if a real numeric value ever appears. Latent one-time `state_class_removed` notices remain possible for `nr.DHW_SP_HIGH/LOW` and `ss.correction_bandwidth` if those slots ever gain real values (documented, harmless; answer No to any delete-statistics prompt).
+
+### Verified
+- harness 136 -> 148 checks: version pins to 1.5.6; the unset-scalar check flipped to the plain-sensor semantics; new S2c section pinning the sticky behavior (plain config for string states with unit/diagnostic kept, numeric key measurement in the same run, zero republish in steady state, exactly one config on each numeric <-> string transition, payload round trip). Live smoke run 16/16 before packaging.
+
 ## [1.5.5] - 2026-12-19
 
 ### Changed
