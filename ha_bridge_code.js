@@ -1,4 +1,4 @@
-// HA BRIDGE publisher for HeishaMoNR (v1.5.6) - separate tab, does not touch ed's logic.
+// HA BRIDGE publisher for HeishaMoNR (v1.5.7) - separate tab, does not touch ed's logic.
 // Reads the flow's own settings objects (global, file storage) and publishes
 // every value to MQTT, plus HA MQTT discovery configs once per key per bridge version
 // (version-keyed seen map: a self-update keeps node context, so each release republishes once).
@@ -7,7 +7,7 @@
 
 const STATE_BASE = 'heishamon/nr';      // state topics: heishamon/nr/<key>
 const DISC_BASE  = 'homeassistant/sensor/heishamon_nr'; // discovery topics
-const VERSION = '1.5.6';
+const VERSION = '1.5.7';
 
 // Objects the flow persists (name = MQTT/HA prefix)
 const OBJECTS = {
@@ -205,14 +205,20 @@ for (const key of Object.keys(flat)) {
     if (meta && meta[0] === 'timestamp' && typeof v === 'number') payload = new Date(v).toISOString();
     if (payload === '') payload = 'unset';   // v1.5.5: no empty retained payloads
 
-    // v1.5.6 sticky state_class: 'measurement' only while the payload is numeric. A key
+    // v1.5.7 sticky typing: 'measurement' only while the payload is numeric. A key
     // that is momentarily 'unset'/string at deploy publishes without state_class and regains
     // it on the first numeric value - no permanent strip (v1.5.1), no rejected states (v1.5.5).
+    // v1.5.7: a numeric device_class (temperature etc) forces numeric states in HA even
+    // WITHOUT state_class, so a plain config that keeps device_class still aborts the
+    // discovery commit on 'unset' (3 stuck keys after the v1.5.6 deploy). device_class/unit
+    // ride the same sticky decision; the timestamp class is exempt (ISO is its native format).
     const wantSc = (key !== 'nr.HAB_version' && typeof v !== 'object' && !(meta && meta[0] === 'timestamp') && isNumericPayload(payload)) ? 'measurement' : null;
+    const wantMeta = !!(wantSc || !meta || meta[0] === 'timestamp');
+    const decision = wantSc ? 'measurement' : (wantMeta ? 'plain' : 'nometa');
 
-    // discovery config: once per key per bridge version, plus once per state_class transition
-    if (seen[key] !== (wantSc || 'plain')) {
-        seen[key] = wantSc || 'plain';
+    // discovery config: once per key per bridge version, plus once per typing transition
+    if (seen[key] !== decision) {
+        seen[key] = decision;
         const uid = key.toLowerCase().replace(/[^a-z0-9]+/g, '_');
         const cfg = {
             name: 'NR ' + key,
@@ -228,7 +234,7 @@ for (const key of Object.keys(flat)) {
         // v1.5.6: state_class only for numeric payloads (wantSc above). Timestamp-class
         // sensors and nr.HAB_version never carry one (HA rejects the combination).
         if (wantSc) cfg.state_class = 'measurement';
-        if (meta) {
+        if (meta && wantMeta) {
             cfg.device_class = meta[0];
             if (meta[1]) cfg.unit_of_measurement = meta[1];
         }

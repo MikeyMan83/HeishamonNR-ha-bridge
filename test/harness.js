@@ -52,7 +52,7 @@ function makeRunner(seedFlowFile) {
 }
 
 // ---------------- S1: structure, version sync, wording style (update-tab alignment) ----------------
-section('S1 v1.5.6: structure, version sync, retired update group');
+section('S1 v1.5.7: structure, version sync, retired update group');
 {
   ok(flow.length === 17, 'node count is 17 (v1.5.4: the update group retired)', flow.length);
   ok(flow.every(n => String(n.id).indexOf('habridge.') === 0), 'every id is habridge-prefixed (merge safety)');
@@ -62,8 +62,8 @@ section('S1 v1.5.6: structure, version sync, retired update group');
   ok(flowText.endsWith('\n') && !flowText.endsWith('\n\n'), 'exactly one trailing newline');
   const tabNode = flow.find(n => n.type === 'tab');
   const infoM = String(tabNode.info).match(/v(\d+\.\d+\.\d+)/);
-  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.5.6', 'tab info version === version.json === 1.5.6', { info: infoM && infoM[1], vj: vjson.version });
-  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.5.6'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.5.6'") && String(byid['habridge.func'].func).includes("VERSION = '1.5.6'"), 'all three VERSION consts are 1.5.6');
+  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.5.7', 'tab info version === version.json === 1.5.7', { info: infoM && infoM[1], vj: vjson.version });
+  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.5.7'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.5.7'") && String(byid['habridge.func'].func).includes("VERSION = '1.5.7'"), 'all three VERSION consts are 1.5.7');
 
   // v1.5.4: the update group is gone from the dashboard
   const RETIRED = ['habridge.btn.check', 'habridge.btn.update', 'habridge.btn.rollback', 'habridge.ui.github', 'habridge.dash.g.update'];
@@ -172,7 +172,7 @@ section('S2b v1.5.5 metadata: per-key typing, ISO timestamps, empty-string fix, 
   ok(cfgOf('cool_temperature') && cfgOf('cool_temperature').device_class === 'temperature' && cfgOf('cool_relativehumidity') && cfgOf('cool_relativehumidity').device_class === 'humidity' && cfgOf('cool_relativehumidity').unit_of_measurement === '%', 'cool: temperature typed, humidity typed with %');
   ok(cfgOf('ss_phase_1_delay_time') && cfgOf('ss_phase_1_delay_time').device_class === 'duration' && cfgOf('ss_phase_1_delay_time').unit_of_measurement === 's' && cfgOf('ss_correction_value') && cfgOf('ss_correction_value').device_class === 'temperature', 'ss: delay/duration in s, correction in C');
   ok(cfgOf('solar_threshold') && cfgOf('solar_threshold').device_class === 'power' && cfgOf('solar_threshold').unit_of_measurement === 'kW' && cfgOf('solar_delay_after_completion') && cfgOf('solar_delay_after_completion').device_class === 'duration' && cfgOf('solar_delay_after_completion').unit_of_measurement === 'min', 'solar: threshold is power kW (Ed: kW export), delay_after_completion is duration min (Ed: * 60 * 1000)');
-  ok(cfgOf('nr_top96_heater_delay_time') && cfgOf('nr_top96_heater_delay_time').device_class === 'duration' && cfgOf('nr_top96_heater_delay_time').unit_of_measurement === 'min', 'TOP96 heater delay: duration min');
+  ok(cfgOf('nr_top96_heater_delay_time') && !('device_class' in cfgOf('nr_top96_heater_delay_time')), 'TOP96 heater delay: untyped while unset (v1.5.7: duration + min return with the first real value)');
   ok(cfgOf('sched_cond_condition_01_value') && cfgOf('sched_cond_condition_01_value').device_class === 'temperature' && cfgOf('sched_cond_condition_01_lowerlimit') && cfgOf('sched_cond_condition_01_lowerlimit').device_class === 'temperature', 'schedule condition 01 value/limits: temperature');
   ok(cfgOf('ccc_abc') && !('device_class' in cfgOf('ccc_abc')) && cfgOf('ccc_abc').state_class === 'measurement', 'unknown-semantics keys stay untyped (ccc.abc)');
   // epoch keys become device_class timestamp with ISO payloads
@@ -185,12 +185,12 @@ section('S2b v1.5.5 metadata: per-key typing, ISO timestamps, empty-string fix, 
   // diagnostic slots (Michael-approved): categorized, still enabled
   ok(cfgOf('sched_1_action') && cfgOf('sched_1_action').entity_category === 'diagnostic' && !('entity_category' in cfgOf('sched_1_hour')), 'scheduler action/day/condition slots are diagnostic; hour/minutes/state are not');
   ok(cfgOf('sched_cond_condition_01_type') && cfgOf('sched_cond_condition_01_type').entity_category === 'diagnostic', 'sched_cond condition types are diagnostic');
-  ok(cfgOf('nr_dhw_sp_high') && cfgOf('nr_dhw_sp_high').entity_category === 'diagnostic' && cfgOf('nr_dhw_sp_high').device_class === 'temperature' && cfgOf('nr_dhw_sp_high').unit_of_measurement === '\u00b0C', 'DHW_SP_HIGH: diagnostic + temperature combine (visible the moment the flow sets it)');
+  ok(cfgOf('nr_dhw_sp_high') && cfgOf('nr_dhw_sp_high').entity_category === 'diagnostic' && !('device_class' in cfgOf('nr_dhw_sp_high')), 'DHW_SP_HIGH: diagnostic while unset and untyped (v1.5.7: temperature + C return with the first real value)');
   ok(!cfgOf('nr_hab_version').entity_category, 'version sensor stays a primary entity');
 }
 
-// ---------------- S2c: v1.5.6 sticky state_class ----------------
-section('S2c v1.5.6 sticky state_class: string states publish plain, numeric regains measurement');
+// ---------------- S2c: sticky typing (v1.5.6 state_class, v1.5.7 device_class) ----------------
+section('S2c sticky typing: string states publish untyped, numeric regains measurement + device_class');
 {
   const cfgs = out => out[0].filter(m => String(m.topic).indexOf('/config') !== -1);
   const cfgIn = (configs, uid) => { const c = configs.find(m => m.topic === 'homeassistant/sensor/heishamon_nr/' + uid + '/config'); return c ? JSON.parse(c.payload) : null; };
@@ -204,13 +204,13 @@ section('S2c v1.5.6 sticky state_class: string states publish plain, numeric reg
   const out1 = r.run('habridge.func', { topic: 'full' });
   const c1 = cfgs(out1);
   const t1 = cfgIn(c1, 'nr_t_zone_1');
-  ok(t1 && !('state_class' in t1) && t1.device_class === 'temperature' && t1.unit_of_measurement === '\u00b0C', 'v1.5.6: a string-valued key publishes a PLAIN config (device_class/unit kept) - the config commit no longer aborts', t1);
+  ok(t1 && !('state_class' in t1) && !('device_class' in t1) && !('unit_of_measurement' in t1), 'v1.5.7: a string-valued key publishes an UNTYPED config (keeping device_class still aborted the commit: HA forces numeric for a class like temperature)', t1);
   const st1 = out1[0].find(m => m.topic === 'heishamon/nr/nr.T_zone_1');
   ok(st1 && st1.payload === 'unset', 'the string state itself still publishes (HA only rejects it on measurement sensors)');
   const p1 = cfgIn(c1, 'pump_activemode');
   ok(p1 && !('state_class' in p1) && !('device_class' in p1) && p1.entity_category === 'diagnostic', 'enum state (HEAT): plain + diagnostic, untyped');
   const cb1 = cfgIn(c1, 'ss_correction_bandwidth');
-  ok(cb1 && !('state_class' in cb1) && cb1.device_class === 'temperature' && cb1.unit_of_measurement === '\u00b0C', 'empty-string correction_bandwidth: plain config, still typed temperature (renders fine as a plain sensor)');
+  ok(cb1 && !('state_class' in cb1) && !('device_class' in cb1), 'empty-string correction_bandwidth: untyped config (typed plain was the stuck-unknown class)');
   const co1 = cfgIn(c1, 'cool_temperature');
   ok(co1 && co1.state_class === 'measurement' && co1.device_class === 'temperature', 'numeric keys keep state_class measurement in the very same run');
   // steady state: nothing republished
@@ -231,9 +231,41 @@ section('S2c v1.5.6 sticky state_class: string states publish plain, numeric reg
   const c5 = cfgs(out5);
   ok(c5.length === 1, 'string transition republishes exactly one config', c5.map(m => m.topic));
   const t5 = cfgIn(c5, 'nr_t_zone_1');
-  ok(t5 && !('state_class' in t5) && t5.device_class === 'temperature', 'the key returns to a plain sensor when the value becomes a string again', t5);
+  ok(t5 && !('state_class' in t5) && !('device_class' in t5), 'the key returns to an untyped sensor when the value becomes a string again', t5);
   const st5 = out5[0].find(m => m.topic === 'heishamon/nr/nr.T_zone_1');
   ok(st5 && st5.payload === 'unset', 'empty-string global publishes unset again (state round trip intact)');
+}
+
+// ---------------- S2d: v1.5.7 sticky device_class ----------------
+section('S2d v1.5.7: non-numeric payloads drop the numeric device_class; timestamp class exempt');
+{
+  const cfgs = out => out[0].filter(m => String(m.topic).indexOf('/config') !== -1);
+  const cfgIn = (configs, uid) => { const c = configs.find(m => m.topic === 'homeassistant/sensor/heishamon_nr/' + uid + '/config'); return c ? JSON.parse(c.payload) : null; };
+  // the live 22 Dec deploy failure mode: structurally-unset slots with temperature meta
+  const r = makeRunner();
+  r.globalFile['DHW_SP_HIGH'] = '';
+  r.globalFile['Schedule_conditions'] = { DHW_last_at_60C: 1763000000000 };
+  const out1 = r.run('habridge.func', { topic: 'full' });
+  const c1 = cfgs(out1);
+  const hp1 = cfgIn(c1, 'nr_dhw_sp_high');
+  ok(hp1 && !('state_class' in hp1) && !('device_class' in hp1) && !('unit_of_measurement' in hp1) && hp1.entity_category === 'diagnostic', 'v1.5.7: an unset temperature slot publishes UNTYPED (v1.5.6 kept device_class and its commit aborted: 3 entities stuck on unknown)', hp1);
+  const st1 = out1[0].find(m => m.topic === 'heishamon/nr/nr.DHW_SP_HIGH');
+  ok(st1 && st1.payload === 'unset', 'the unset slot still publishes its state (now accepted by HA)');
+  const sp1 = cfgIn(c1, 'nr_sterilization_temp');
+  ok(sp1 && !('device_class' in sp1) && sp1.entity_category === 'diagnostic', 'second stuck key from the live deploy behaves the same');
+  const ts1 = cfgIn(c1, 'sched_cond_dhw_last_at_60c');
+  ok(ts1 && ts1.device_class === 'timestamp' && !('state_class' in ts1), 'timestamp keys keep their device_class (ISO strings are native there)');
+  const iso1 = out1[0].find(m => m.topic === 'heishamon/nr/sched_cond.DHW_last_at_60C');
+  ok(iso1 && !isNaN(Date.parse(iso1.payload)), 'the epoch value publishes as ISO 8601 for the timestamp class');
+  // the real value arrives: exactly one config, regaining the full typing
+  r.globalFile['DHW_SP_HIGH'] = 55;
+  const out2 = r.run('habridge.func', { topic: 'full' });
+  const c2 = cfgs(out2);
+  ok(c2.length === 1, 'numeric transition republishes exactly one config', c2.map(m => m.topic));
+  const hp2 = cfgIn(c2, 'nr_dhw_sp_high');
+  ok(hp2 && hp2.state_class === 'measurement' && hp2.device_class === 'temperature' && hp2.unit_of_measurement === '\u00b0C' && hp2.entity_category === 'diagnostic', 'the unset slot self-heals to a fully typed measurement sensor on its first real value', hp2);
+  const out3 = r.run('habridge.func', { topic: 'full' });
+  ok(cfgs(out3).length === 0, 'steady state again after the self-heal');
 }
 
 // ---------------- S3: status view builder ----------------

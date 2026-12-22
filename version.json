@@ -1,5 +1,5 @@
 {
-  "version": "1.5.6",
+  "version": "1.5.7",
   "flowUrl": "https://raw.githubusercontent.com/MikeyMan83/HeishamonNR-ha-bridge/main/ha-bridge-flow.json",
-  "notes": "v1.5.6: fixes the v1.5.5 rollout failure on string-valued states. HA rejects a non-numeric state on a state_class: measurement sensor (ValueError) and silently aborts the discovery-config commit while the entity's cached payload is such a string, so ~92 entities stayed unknown and never received their v1.5.5 config. state_class is now sticky per key: state_class: measurement only while the payload is numeric; 'unset', 'HEAT', 'Sunday', on/off publish as plain sensors (device_class/unit and diagnostic category kept), and the config republishes exactly once on a numeric/string transition, so a key that is 'unset' at deploy self-heals to a measurement sensor on its first real value. No key names, topics, unique ids or units changed. See CHANGELOG.md."
+  "notes": "v1.5.7: fixes the 3 entities that stayed unknown after v1.5.6 (nr.DHW_SP_HIGH, nr.DHW_SP_LOW, nr.Sterilization_Temp). HA forces numeric states for a device_class like temperature even without state_class, so the v1.5.6 plain configs still carried device_class/unit and their discovery commit aborted on the 'unset' payload. device_class/unit now ride the same sticky per-key decision as state_class: dropped while the payload is not numeric, restored on the first real value (one config republish per transition). Timestamp-class keys keep their device_class. No key names, topics, unique ids or units changed. See CHANGELOG.md."
 }

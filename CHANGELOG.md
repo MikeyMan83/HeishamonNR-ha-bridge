@@ -1,3 +1,9 @@
+## [1.5.7] - 2026-12-22
+
+### Fixed
+- **The 3 entities still stuck on `unknown` after the v1.5.6 deploy** (`nr.DHW_SP_HIGH`, `nr.DHW_SP_LOW`, `nr.Sterilization_Temp`), verified live on 22 Dec. Root cause: HA forces numeric states for a `device_class` like `temperature` even WITHOUT `state_class`, so v1.5.6's plain configs - which kept `device_class`/`unit_of_measurement` - still had their discovery-config commit silently aborted while the cached payload was `'unset'` (the same abort mode as v1.5.5, now via the device_class path), leaving those entities on their stale configs with an empty state.
+- **Sticky typing**: `device_class`/`unit_of_measurement` now ride the same per-key sticky decision as `state_class` - dropped while the payload is not float-parseable, restored with exactly one config republish on the first real value (self-heal). The `timestamp` class is exempt (ISO 8601 is its native format). No entity names, topics, unique ids or units changed; harness S2c updated + S2d added.
+
 ## [1.5.6] - 2026-12-19
 
 ### Fixed
