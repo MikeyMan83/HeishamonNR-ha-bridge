@@ -1,5 +1,5 @@
 {
-  "version": "1.5.7",
+  "version": "1.5.8",
   "flowUrl": "https://raw.githubusercontent.com/MikeyMan83/HeishamonNR-ha-bridge/main/ha-bridge-flow.json",
-  "notes": "v1.5.7: fixes the 3 entities that stayed unknown after v1.5.6 (nr.DHW_SP_HIGH, nr.DHW_SP_LOW, nr.Sterilization_Temp). HA also forces numeric states through a device_class like temperature, even without state_class, so the v1.5.6 plain configs still carried device_class/unit and their discovery commit aborted while the payload was 'unset'. device_class/unit now follow the same sticky per-key decision as state_class: dropped while the payload is not numeric, restored with one config republish on the first real value. Timestamp keys keep their device_class. No entity names, topics, unique ids or units changed. See CHANGELOG.md."
+  "notes": "v1.5.8: boot verification of self-updates (NR-Somfy v0.7.15 pattern): the updater brain writes a 'deploying <version>' marker to the flow file store BEFORE the deploy POST, and the boot Version-field function turns that marker into a verdict ('ok, running <X> (verified at boot)' when this file runs the target version, 'did NOT complete' otherwise) - the recorded update status can no longer stay outdated after a successful update restart. The publisher version bump re-keys the discovery 'seen' cache, so every discovery config republishes exactly once on the first poll after the ride (expected one-time blip). No entity names, topics, unique ids or units changed. See CHANGELOG.md."
 }

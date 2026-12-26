@@ -1,3 +1,17 @@
+## [1.5.8] - 2026-12-26
+
+### Fixed
+
+- **Self-updates zijn nu boot-geverifieerd** (audit-bevinding 26 dec: "the bridge doesn't verify its own update after a restart, so its status can stay outdated"). Een geslaagde self-update herstart de flows VOORDAT de brain de uitkomst naar de file store kan schrijven, dus de vastgelegde update-status bleef voor altijd op de vorige uitkomst staan terwijl het Version-veld allang de nieuwe versie draaide. v1.5.8 plaatst het NR-Somfy v0.7.15-patroon: de brain schrijft vóór de deploy-POST een `deploying <version>` marker naar de FLOW file store, en de boot-verfn (Version field) maakt daar bij elke herstart een verdict van: draait dit bestand de doelversie, dan is de deploy geland ("Last update <at>: ok, running <X> (verified at boot)."); anders "did NOT complete (target <Y>, this file still runs <X>)." Beide verdicts worden teruggepersisteerd, dus ze rapporteren één keer en gaan daarna op in de normale statuslijn. De rollback-keten is bewust niet gemarkeerd: na een rollback draait het óúde bestand met de óúde verfn, die het verdict niet kent - een rollback-marker zou voor altijd blijven staan.
+
+### Compatibility
+
+- No entity names, topics, unique ids, units or diagnostic categories changed. The publisher VERSION bump (1.5.7 -> 1.5.8) re-keys the discovery seen cache: every discovery config republishes exactly once on the first poll after the ride (expected one-time blip, self-healing steady state afterwards). `ha_bridge_code.js` stays byte-identical to the publisher func.
+
+### Verified
+
+- Harness 156 -> 163 checks: structural pins (the brain's deploying marker is written BEFORE the deploy POST; the verfn recognizes a deploying marker), verdict sims of the REAL verfn (marker matching this file -> verified-at-boot verdict + persisted; marker for another version -> incomplete-deploy failure + persisted), and the REAL update machine writes the marker to the FLOW file store at the palette phase (the existing plain-restore, no-record and cross-node heal sims stay green unchanged).
+
 ## [1.5.7] - 2026-12-22
 
 ### Fixed

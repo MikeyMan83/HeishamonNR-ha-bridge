@@ -2,7 +2,7 @@
 
 Importable Node-RED tab for [HeishaMoNR](https://github.com/edterbak/HeishaMoNR) that pushes **all flow settings and automation state** to MQTT with Home Assistant auto-discovery, so every internal value becomes a normal HA sensor with history. Since v1.2.0 the tab keeps itself current from this repo, in line with [HeishamonNR-update-tab](https://github.com/MikeyMan83/HeishamonNR-update-tab); since v1.5.4 the dashboard shows status only and updates are driven from the Flow manager tab.
 
-- Flow file: [`ha-bridge-flow.json`](ha-bridge-flow.json), **v1.5.7** (see [`version.json`](version.json) and [`CHANGELOG.md`](CHANGELOG.md)); all node ids prefixed `habridge`, so an import never collides with package ids. Nodes carry editor coordinates, so the tab lays out cleanly on import: delete any previously imported "HA Bridge" tab first (including its dashboard items), so the new positions apply and ids do not clash.
+- Flow file: [`ha-bridge-flow.json`](ha-bridge-flow.json), **v1.5.8** (see [`version.json`](version.json) and [`CHANGELOG.md`](CHANGELOG.md)); all node ids prefixed `habridge`, so an import never collides with package ids. Nodes carry editor coordinates, so the tab lays out cleanly on import: delete any previously imported "HA Bridge" tab first (including its dashboard items), so the new positions apply and ids do not clash.
 
 ## Why
 
@@ -46,16 +46,16 @@ An update press (the Flow manager's bridge row button sends `{ payload: 'update'
 
 ## Verify after install
 
-- The dashboard `Version` field shows `Running bridge version 1.5.7.` after the boot refresh; the same version is published to HA as sensor `nr.HAB_version`.
+- The dashboard `Version` field shows `Running bridge version 1.5.8.` after the boot refresh; the same version is published to HA as sensor `nr.HAB_version`.
 - `rtc.automation_on_limit` (entity `sensor.heishamon_nr_flow_nr_rtc_automation_on_limit`) should equal your RTC "revert" value. If you see 3.0/1.0, a flow update restored defaults: set them again.
 - `TOP97_Heater_Start_Delta` should read -3 on J-series units with factory element settings.
 
 ## Version
 
-Current: **1.5.7**, see [`version.json`](version.json) and [`CHANGELOG.md`](CHANGELOG.md). The tab node's info field also carries the version. Validated against HeishaMoNR flow **26.5.1 (stable)**; the bridge is expected to survive HeishaMoNR updates as long as the global storage objects keep their names.
+Current: **1.5.8**, see [`version.json`](version.json) and [`CHANGELOG.md`](CHANGELOG.md). The tab node's info field also carries the version. Validated against HeishaMoNR flow **26.5.1 (stable)**; the bridge is expected to survive HeishaMoNR updates as long as the global storage objects keep their names.
 
 ## Notes
 
 - Do not combine with earlier `wp-telemetry.json` versions (different topic prefix, would duplicate entities).
-- Flow tested via `test/harness.js` (156 checks, committed like update-tab's harness): it runs the real flow funcs against a mocked runtime, covering the phased updater state machine incl. 401/token retry, v1 and v2 Admin API shapes, broker rescue, rev conflict, tampered URL and foreign-id refusal, discovery-once, fast/full tick filtering, publish stats, the v1.5.5 per-key discovery metadata, the sticky-typing transitions (state_class since v1.5.6, device_class since v1.5.7), and the exact user-visible sentence templates.
+- Flow tested via `test/harness.js` (163 checks, committed like update-tab's harness): it runs the real flow funcs against a mocked runtime, covering the phased updater state machine incl. 401/token retry, v1 and v2 Admin API shapes, broker rescue, rev conflict, tampered URL and foreign-id refusal, discovery-once, fast/full tick filtering, publish stats, the v1.5.5 per-key discovery metadata, the sticky-typing transitions (state_class since v1.5.6, device_class since v1.5.7), and the exact user-visible sentence templates. Since v1.5.8: the self-update is boot-verified (the brain writes a deploying marker to the flow file store before the deploy POST; the boot Version-field function turns it into a verified-at-boot verdict or an incomplete-deploy failure, so the recorded update status can no longer stay outdated after a successful update restart - NR-Somfy v0.7.15 pattern).
 - HeishaMoNR itself is by [edterbak](https://github.com/edterbak/HeishaMoNR). This bridge: MIT license.

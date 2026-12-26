@@ -52,7 +52,7 @@ function makeRunner(seedFlowFile) {
 }
 
 // ---------------- S1: structure, version sync, wording style (update-tab alignment) ----------------
-section('S1 v1.5.7: structure, version sync, retired update group');
+section('S1 v1.5.8: structure, version sync, retired update group');
 {
   ok(flow.length === 17, 'node count is 17 (v1.5.4: the update group retired)', flow.length);
   ok(flow.every(n => String(n.id).indexOf('habridge.') === 0), 'every id is habridge-prefixed (merge safety)');
@@ -62,8 +62,8 @@ section('S1 v1.5.7: structure, version sync, retired update group');
   ok(flowText.endsWith('\n') && !flowText.endsWith('\n\n'), 'exactly one trailing newline');
   const tabNode = flow.find(n => n.type === 'tab');
   const infoM = String(tabNode.info).match(/v(\d+\.\d+\.\d+)/);
-  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.5.7', 'tab info version === version.json === 1.5.7', { info: infoM && infoM[1], vj: vjson.version });
-  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.5.7'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.5.7'") && String(byid['habridge.func'].func).includes("VERSION = '1.5.7'"), 'all three VERSION consts are 1.5.7');
+  ok(infoM && infoM[1] === vjson.version && vjson.version === '1.5.8', 'tab info version === version.json === 1.5.8', { info: infoM && infoM[1], vj: vjson.version });
+  ok(String(byid['habridge.verfn'].func).includes("const VERSION = '1.5.8'") && String(byid['habridge.brain'].func).includes("const VERSION = '1.5.8'") && String(byid['habridge.func'].func).includes("VERSION = '1.5.8'"), 'all three VERSION consts are 1.5.8');
 
   // v1.5.4: the update group is gone from the dashboard
   const RETIRED = ['habridge.btn.check', 'habridge.btn.update', 'habridge.btn.rollback', 'habridge.ui.github', 'habridge.dash.g.update'];
@@ -105,6 +105,30 @@ section('S1 v1.5.7: structure, version sync, retired update group');
   rn.ctxStore['habridge.verfn'] = { __file: { lastUpdate: { status: 'node-scope poison', at: '2026-12-10T12:00:00.000Z' } } };
   const vn = rn.run('habridge.verfn', { payload: 'boot' });
   ok(vn[1].payload === 'No self-update recorded on this instance yet.', 'v1.5.4 regression: verfn no longer reads its own (private, always-empty) node context - the pre-1.5.4 dead scope', vn[1] && vn[1].payload);
+
+  // v1.5.8: boot verification of self-updates (NR-Somfy v0.7.15 pattern)
+  const bfn = String(br.func);
+  const mIdx = bfn.indexOf("flow.set('lastUpdate', { status: 'deploying ' + st.latest.version");
+  const pIdx = bfn.indexOf("req('POST', adminBase + '/flows', postBody, h, 'deploy')");
+  ok(mIdx !== -1 && pIdx !== -1 && mIdx < pIdx,
+    'v1.5.8: the brain must write the deploying marker BEFORE the deploy POST (a successful deploy restarts the flows before the outcome write can land)');
+  ok(String(vf.func).includes("indexOf('deploying ') === 0"),
+    'v1.5.8: the boot verfn must recognize a deploying marker and turn it into a verdict');
+  const rDm = makeRunner();
+  rDm.flowFile.lastUpdate = { status: 'deploying ' + vjson.version, at: '2026-12-26T07:00:00.000Z' };
+  const vDm = rDm.run('habridge.verfn', { payload: 'boot' });
+  ok(vDm[1].payload === 'Last update 2026-12-26T07:00:00.000Z: ok, running ' + vjson.version + ' (verified at boot).',
+    'v1.5.8: a deploying marker matching this file becomes the verified-at-boot verdict', vDm[1] && vDm[1].payload);
+  ok(rDm.flowFile.lastUpdate.status === 'ok: running ' + vjson.version + ' (verified at boot)' && rDm.flowFile.lastUpdate.version === vjson.version,
+    'v1.5.8: the verified verdict is persisted to the FLOW file store (it reports once, like every other outcome)', rDm.flowFile.lastUpdate);
+  const rDx = makeRunner();
+  rDx.flowFile.lastUpdate = { status: 'deploying 9.9.9', at: '2026-12-26T07:00:00.000Z' };
+  const vDx = rDx.run('habridge.verfn', { payload: 'boot' });
+  ok(vDx[1].payload === 'Last update 2026-12-26T07:00:00.000Z: did NOT complete (target 9.9.9, this file still runs ' + vjson.version + ').',
+    'v1.5.8: a deploying marker for another version reports the incomplete deploy', vDx[1] && vDx[1].payload);
+  ok(rDx.flowFile.lastUpdate.status === 'failed: deploy of 9.9.9 did not complete',
+    'v1.5.8: the incomplete-deploy verdict is persisted', rDx.flowFile.lastUpdate);
+
   ok(Number(byid['habridge.http'].timeout) === 60, 'http node carries a 60s timeout (v1.5.0)');
 }
 
@@ -451,6 +475,8 @@ section('S4 updater: sentence templates, validation, merge, broker rescue, deplo
   ok(g2[0] && g2[0].method === 'GET' && String(g2[0].url).endsWith('/nodes'), 'same-family update proceeds to the palette pre-flight');
   const g3 = r6.run('habridge.brain', { habPhase: 'palette', statusCode: 200, payload: PAL });
   ok(g3[0] && g3[0].method === 'POST', 'same-family update still merges and deploys');
+  ok(r6.flowFile.lastUpdate && r6.flowFile.lastUpdate.status === 'deploying 1.6.0',
+    'v1.5.8: the REAL update machine writes the deploying marker to the FLOW file store when it builds the deploy POST (before the restart can kill the outcome write)', r6.flowFile.lastUpdate);
   // download validation
   const r4 = makeRunner();
   r4.run('habridge.brain', { payload: 'update' });
